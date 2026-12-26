@@ -1,5 +1,7 @@
 # Hari 8: Combat (pedang dengan validasi server)
 
+Catatan: [Hari 11](hari-11.md) mengganti damage tunggal 25, animasi `toolanim`, dan boneka yang di-anchor. Dokumen ini menjelaskan kode seperti pada Hari 8; urutan ceknya masih dipakai.
+
 File baru: `src/server/Combat.luau`, `src/client/Sword.luau`. Diubah: `src/shared/Config.luau` (`Config.Combat`), `src/server/init.server.luau` (remote `Attack`, perakitan), `src/client/init.client.luau` (`Sword.start`).
 
 ## 1. Tujuan

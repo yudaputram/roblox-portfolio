@@ -1,5 +1,7 @@
 # Skenario rekam video demo (sekitar 90 detik)
 
+Video khusus combat ada di [rekam-demo-combat.md](rekam-demo-combat.md). Jalan uji di bawah berasal dari Hari 10. Sejak Hari 11 boneka latihan pindah ke arena, jadi waktu adegan 4 perlu diukur ulang.
+
 Video ini untuk calon klien: menunjukkan game berjalan, lalu satu percobaan curang yang ditolak server. Semua adegan direkam di Studio, Play solo, place yang belum dipublish. Skenario ini sudah dijalankan sekali di Play dengan pencatat waktu di server; angka di bawah berasal dari jalan uji itu.
 
 ## Persiapan (tidak direkam)
@@ -12,7 +14,7 @@ Video ini untuk calon klien: menunjukkan game berjalan, lalu satu percobaan cura
 
 ## Rute koin
 
-Lima koin emas di (0, 3, 10), (20, 3, 10), (20, 3, 30), (-20, 3, 30), (-20, 3, 10). Boneka latihan di (0, 2, -20), di arah berlawanan dengan koin. Rute yang dipakai saat uji: koin depan, kanan, kanan jauh, kiri jauh, kiri.
+Lima koin emas di (0, 3, 10), (20, 3, 10), (20, 3, 30), (-20, 3, 30), (-20, 3, 10). Boneka latihan di (-9, 3, -32), di arah berlawanan dengan koin. Boneka di (9, 3, -32) menyerang balik, jadi pakai yang kiri. Rute yang dipakai saat uji: koin depan, kanan, kanan jauh, kiri jauh, kiri.
 
 ## Daftar adegan
 
@@ -23,7 +25,7 @@ Kolom Waktu adalah perkiraan yang diambil dari jalan uji di bawah, jadi mengikut
 | 0:00 | 1. Spawn | Play, mulai rekam saat karakter muncul. Diam. | HUD "Ronde mulai dalam N detik", 0 koin, "Mode offline: progres tidak disimpan." | Coin simulator in Luau, synced with Rojo. The server owns every coin. |
 | 0:07 | 2. Kumpulkan koin | Tunggu HUD berganti "Ronde: N detik lagi", lalu jalan lewat kelima koin. | Koin hilang begitu disentuh, angka koin naik satu per koin, skor ronde ikut naik. | Coins disappear when collected and come back after 8 seconds. |
 | 0:21 | 3. Toko | Keluar dari koin terakhir dulu. Tekan B atau klik "Toko (B)", klik Beli di Sepatu Kilat, lalu Tutup. | Panel menulis "Dimiliki" dan "Sepatu Kilat dibeli.", Mahkota Emas menulis "Kurang N koin". | The client sends an item id. The server checks the price and the balance. |
-| 0:35 | 4. Pedang | Jalan ke boneka, tekan 1 untuk memegang Pedang, klik 4 kali dari jarak dekat dengan jeda (cooldown ayunan 0,6 detik; klik yang lebih cepat diabaikan server). | Boneka mati setelah 4 pukulan, koin +5. Boneka muncul lagi sekitar 5 sampai 6 detik kemudian (setelan `DummyRespawn` 5 detik). | Every hit is checked on the server: range, cooldown, rate limit. |
+| 0:35 | 4. Pedang | Jalan ke boneka, tekan 1 untuk memegang Pedang, klik 4 kali dari jarak dekat dengan jeda (cooldown ayunan 0,6 detik; klik yang lebih cepat diabaikan server). Pukulan ketiga melempar boneka, jadi dekati lagi sebelum pukulan keempat. | Boneka mati setelah 4 pukulan, koin +5. Boneka muncul lagi sekitar 5 sampai 6 detik kemudian (setelan `DummyRespawn` 5 detik). | Every hit is checked on the server: range, cooldown, rate limit. |
 | 0:52 | 5. Hasil ronde | Diam, tunggu fase Result. | "Kamu menang! +10 koin (skor N)", koin +10. | Round loop: intermission, round, result. The winner is paid by the server. |
 | 0:58 | (potong) | Intermission 15 detik. Potong di editor, atau biarkan dengan caption. | | |
 | 1:05 | 6. Coba curang | Di tab Test pastikan tampilan Client, lalu di Command Bar: `game.Players.LocalPlayer.leaderstats.Coins.Value = 999`. Buka toko, klik Beli di Mahkota Emas. | HUD "999 koin", tombol Mahkota Emas berubah "Beli", lalu pesan "Koin belum cukup untuk Mahkota Emas." Angka 999 tetap di layar. | The client changes its own coin value to 999. The purchase still fails: the server checks its own balance. |

@@ -27,6 +27,7 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
 1. Apakah server menghitung sendiri setiap hasil (harga, damage, hadiah, posisi), bukan membacanya dari argumen?
    - Cek: baca parameter setiap handler. Nama seperti `price`, `damage`, `amount`, `reward`, `position`, `hitPart` adalah tanda bahaya.
    - Di repo ini: `BuyItem` hanya membawa `itemId`; harga dari `Config.Items` (Hari 2). `Attack` hanya membawa target (Hari 8).
+   - Nomor langkah combo juga hasil, bukan argumen. Di Hari 11 server menghitungnya dari pukulan yang kena; client yang mengirim langkah 3 dan 9999 damage tetap memberi 25. Contoh gagal: mutan "combo naik walau meleset", pukulan 40 bisa disiapkan dengan dua ayunan kosong.
 
 2. Apakah tipe setiap argumen dicek sebelum dipakai, termasuk `nil`, NaN, table, string sangat panjang, dan Instance?
    - Cek: baris pertama handler harus `type(x) ~= "string"` atau `typeof(x) ~= "Instance"`. Memanggil `:IsA` pada string langsung error.
@@ -38,6 +39,7 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
 4. Apakah ada rate limit per pemain, per remote, di depan semua validasi?
    - Cek: spam 50 request dari client dalam satu loop, hitung yang diproses server.
    - Contoh gagal: mutan N3 Hari 9 (`Attack` tanpa rate limit, tertangkap C1). Bucket tanpa batas kapasitas (N1) dan bucket yang mengurangi token saat menolak (N2).
+   - Pengecualian: request yang melepas state (tombol tangkis dilepas) tidak boleh dibuang, karena pemain jujur akan terkunci. Batasi hanya yang memulai (Hari 11, mutan "lepas ikut dibatasi").
 
 5. Apakah handler yield (`...Async`, `WaitForChild`, `task.wait`) di antara cek dan penulisan state?
    - Cek: di setiap handler, cari panggilan yield sebelum state diklaim. Request kedua dari pemain yang sama bisa masuk saat yang pertama menunggu.
@@ -83,14 +85,18 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
 
 3. Apakah ada validasi gerak (teleport, kecepatan)?
    - Kalau tidak ada, tulis sebagai risiko yang diketahui, jangan dianggap aman. Repo ini belum punya: tes live 10 Hari 8 (pindah ke samping boneka, tunggu 1 detik, pukulan diterima).
+   - Arah hadap karakter juga milik client. Aturan yang bergantung pada arah (tangkisan depan di Hari 11) menahan pemain jujur, bukan exploiter yang memutar karakternya.
 
 4. Apakah tag, atribut, atau nilai leaderstats yang diubah client ikut dipercaya server?
-   - Tidak tersalin. Contoh: tag `Koin` dari client (L5 Hari 9), tag `CombatDummy` dari client (latihan 3 Hari 8), leaderstats 999 di client tidak membuat pembelian lolos (Hari 2).
+   - Tidak tersalin. Contoh: tag `Koin` dari client (L5 Hari 9), tag `CombatDummy` dari client (latihan 3 Hari 8), leaderstats 999 di client tidak membuat pembelian lolos (Hari 2), atribut `Blocking` dari client tidak menangkis apa pun (Hari 11).
+
+5. Apakah ada efek yang bisa ditolak client pemilik fisika?
+   - Dorongan di Hari 11 disimulasikan di client korban, jadi client exploit bisa menghapusnya. Pastikan damage dan hadiah tidak bergantung pada efek seperti itu.
 
 ## 5. Lifecycle dan memori
 
 1. Apakah setiap tabel yang kuncinya `Player` dibersihkan di `PlayerRemoving`?
-   - Cek: cocokkan hasil `grep -rn "\[Player\]" src` dengan isi handler `PlayerRemoving`. Di repo ini grep menemukan 9 deklarasi, tetapi saat jalan ada 10 tabel karena `RateLimit` dipakai dua instance (Shop dan Combat). Semuanya dibersihkan lewat `removePlayer` atau `unload` (tabel di `hari-09.md`). Satu deklarasi bisa berarti lebih dari satu tabel.
+   - Cek: cocokkan hasil `grep -rn "\[Player\]" src` dengan isi handler `PlayerRemoving`. Di repo ini grep menemukan 10 deklarasi, tetapi saat jalan ada 12 tabel karena `RateLimit` dipakai tiga instance (Shop, serta Attack dan Block di Combat). Semuanya dibersihkan lewat `removePlayer` atau `unload` (tabel Hari 9 di `hari-09.md`, ditambah `_landed` dan `_blockRequests` dari Hari 11). Satu deklarasi bisa berarti lebih dari satu tabel.
 
 2. Apakah koneksi ke karakter diputus saat respawn?
    - Karakter lama tidak selalu di-Destroy (diukur di Hari 9: `Parent` menjadi `nil`, `Destroying` tidak menyala). Koneksi ke karakter lama tetap hidup; kalau handler-nya memegang karakter, model lama ikut tertahan di memori (penahanan memori tidak diukur di repo ini). Tes "pedang tetap jalan setelah respawn" tidak membuktikan perbaikan ini, karena juga lolos tanpa `Disconnect`.
@@ -99,11 +105,11 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
    - Contoh gagal: mutan N4 Hari 9. Tag dilepas tapi koneksi `Touched` tidak diputus, jadi part itu tetap membayar.
 
 4. Apakah instance sementara dihapus?
-   - Contoh: `toolanim` di pedang (Hari 8). Tanpa `task.delay(1, anim.Destroy, anim)` server menumpuk satu objek per ayunan.
+   - Contoh: `toolanim` di pedang (Hari 8). Tanpa `task.delay(1, anim.Destroy, anim)` server menumpuk satu objek per ayunan. Di Hari 11 penggantinya adalah `Knockback` di target: dihapus setelah 0,2 detik, dan pukulan baru menghapus yang lama (mutan "pendorong menumpuk").
 
 ## 6. Bukti yang diminta dari klien (atau dari diri sendiri)
 
 1. Untuk setiap aturan keamanan, ada tes yang gagal kalau aturan itu dimatikan (tes mutasi). Tes yang lolos untuk kode benar maupun salah tidak membuktikan apa-apa.
 2. Minimal satu tes lewat remote sungguhan dari client, bukan hanya memanggil fungsi server.
 3. Output bersih setelah tes, atau setiap peringatan yang tersisa punya penjelasan.
-4. Daftar yang belum bisa dites: banyak pemain sekaligus, lag jaringan, pembelian sungguhan, perangkat sentuh.
+4. Daftar yang belum bisa dites: lebih dari dua pemain sekaligus, lag jaringan, pembelian sungguhan, perangkat sentuh.

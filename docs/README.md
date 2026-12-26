@@ -1,4 +1,4 @@
-# Kurikulum scripter Roblox (Hari 1 sampai 10)
+# Kurikulum scripter Roblox (Hari 1 sampai 11)
 
 Satu game kecil "simulator koin" yang tumbuh tiap hari. Tiap dokumen menjelaskan tujuan, konsep, alasan di balik kode, jebakan, bukti tes, dan latihan.
 
@@ -14,6 +14,7 @@ Satu game kecil "simulator koin" yang tumbuh tiap hari. Tiap dokumen menjelaskan
 | 8 | Combat: pedang dengan validasi server | [hari-08.md](hari-08.md) |
 | 9 | Anti-exploit dan performa | [hari-09.md](hari-09.md), [keamanan-checklist.md](keamanan-checklist.md) |
 | 10 | Koin respawn, regresi semua hari, portofolio | [hari-10.md](hari-10.md), [rekam-demo.md](rekam-demo.md) |
+| 11 | Combo 3 pukulan, tangkisan, dorongan, aset Blender | [hari-11.md](hari-11.md), [rekam-demo-combat.md](rekam-demo-combat.md) |
 
 ## Cara pakai
 
