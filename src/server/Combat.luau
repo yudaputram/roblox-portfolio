@@ -1,15 +1,24 @@
--- Pedang: server memutuskan setiap serangan. Client hanya mengusulkan target lewat remote
--- Attack; posisi dan nyawa selalu dibaca dari sisi server.
+-- Pedang: server memutuskan setiap serangan, langkah combo, dan tangkisan. Client hanya
+-- mengusulkan target (remote Attack) dan niat menangkis (remote Block).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local RateLimit = require(script.Parent.RateLimit)
+local Visuals = require(script.Parent.Visuals)
 
 local SWORD = "Pedang"
 local DUMMY_TAG = "CombatDummy"
-local DUMMY_POSITION = Vector3.new(0, 2, -20) -- 20 stud dari titik spawn, di dalam radius streaming
+-- Ditulis server di karakter, dibaca client untuk pose. Atribut yang diubah client tidak
+-- tersalin ke server, jadi aman dibaca lagi di sini.
+local BLOCKING = "Blocking"
+local KNOCKBACK = "Knockback"
+local FLAT = Vector3.new(1, 0, 1)
+
+export type Hit = { Damage: number, Knockback: number, Lift: number }
+-- Bentuk payload ada di src/client/CombatFx.luau.
+export type Fx = (kind: string, model: Model, ...any) -> ()
 
 local Combat = {}
 Combat.__index = Combat
@@ -17,23 +26,96 @@ Combat.SWORD = SWORD
 Combat.DUMMY_TAG = DUMMY_TAG
 
 -- Tanpa efek samping: tes bisa membuat instance baru tanpa pedang kedua atau boneka kedua.
-function Combat.new(playerData)
+function Combat.new(playerData, fx: Fx)
 	local self = setmetatable({}, Combat)
 	self._playerData = playerData
+	self.fx = fx
 	self._lastSwing = {} :: { [Player]: number }
+	self._landed = {} :: { [Player]: number } -- pukulan combo yang sudah kena berturut-turut
 	self._characterAdded = {} :: { [Player]: RBXScriptConnection }
 	self._requests = RateLimit.new(Config.Combat.RequestBurst, Config.Combat.RequestsPerSecond)
+	self._blockRequests = RateLimit.new(Config.Combat.RequestBurst, Config.Combat.RequestsPerSecond)
 	return self
 end
 
--- Animate bawaan di client memainkan ayunan saat melihat StringValue "toolanim". Client hanya
--- menghapus salinannya sendiri, jadi salinan server dihapus di sini supaya tidak menumpuk.
-local function playSlash(sword: Tool)
-	local anim = Instance.new("StringValue")
-	anim.Name = "toolanim"
-	anim.Value = "Slash"
-	anim.Parent = sword
-	task.delay(1, anim.Destroy, anim)
+local function heldSword(character: Model): Tool?
+	local sword = character:FindFirstChild(SWORD)
+	return if sword and sword:IsA("Tool") then sword else nil -- nil: masih di Backpack
+end
+
+-- Fisika karakter pemain milik client-nya, jadi impulse dari server tidak berpengaruh. Constraint
+-- buatan server tersalin ke pemilik fisika dan disimulasikan di sana.
+local function knockBack(attackerRoot: BasePart, targetRoot: BasePart, hit: Hit)
+	local previous = targetRoot:FindFirstChild(KNOCKBACK)
+	if previous then
+		previous:Destroy()
+	end
+	local away = (targetRoot.Position - attackerRoot.Position) * FLAT
+	if away.Magnitude < 0.01 then
+		away = attackerRoot.CFrame.LookVector * FLAT -- berdiri di titik yang sama
+	end
+	local attachment = Instance.new("Attachment")
+	attachment.Name = KNOCKBACK
+	local push = Instance.new("LinearVelocity")
+	push.Attachment0 = attachment
+	push.ForceLimitsEnabled = false
+	push.VectorVelocity = away.Unit * hit.Knockback + Vector3.yAxis * hit.Lift
+	push.Parent = attachment
+	attachment.Parent = targetRoot
+	task.delay(Config.Combat.KnockbackSeconds, attachment.Destroy, attachment)
+end
+
+-- Hanya pemain yang bisa menangkis. Arah dan pedang dibaca saat pukulan tiba, bukan saat tombol
+-- ditekan.
+function Combat:_blocks(target: Model, targetRoot: BasePart, attackerRoot: BasePart, now: number): boolean
+	local player = Players:GetPlayerFromCharacter(target)
+	if not (player and target:GetAttribute(BLOCKING) and heldSword(target)) then
+		return false
+	end
+	local last = self._lastSwing[player]
+	if last and now - last < Config.Combat.BlockDelay then
+		return false
+	end
+	local toAttacker = (attackerRoot.Position - targetRoot.Position) * FLAT
+	local facing = targetRoot.CFrame.LookVector * FLAT
+	return math.deg(facing:Angle(toAttacker)) <= Config.Combat.BlockAngle / 2
+end
+
+-- Satu-satunya tempat nyawa berkurang, dipakai pemain dan boneka penyerang. Pemanggil sudah
+-- memastikan target hidup dan dalam jangkauan.
+function Combat:strike(attackerRoot: BasePart, target: Model, hit: Hit, now: number): (boolean, string)
+	local humanoid = target:FindFirstChildOfClass("Humanoid") :: Humanoid
+	local targetRoot = target:FindFirstChild("HumanoidRootPart") :: BasePart
+	if self:_blocks(target, targetRoot, attackerRoot, now) then
+		self.fx("Blocked", target)
+		return false, "Blocked"
+	end
+	local before = humanoid.Health
+	humanoid:TakeDamage(hit.Damage)
+	knockBack(attackerRoot, targetRoot, hit)
+	-- Selisih nyata: pelindung spawn (ForceField) membuat TakeDamage tidak mengurangi apa pun.
+	self.fx("Hit", target, before - humanoid.Health, hit.Lift > 0)
+	return true, if humanoid.Health > 0 then "Hit" else "Kill"
+end
+
+-- held bertipe unknown. Hanya true persis yang memulai tangkisan; selain itu dianggap lepas.
+function Combat:setBlock(player: Player, held: unknown): (boolean, string)
+	local character = player.Character
+	if held ~= true or not character then
+		if character then
+			character:SetAttribute(BLOCKING, nil)
+		end
+		return false, "Released"
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not (humanoid and humanoid.Health > 0) then
+		return false, "Dead"
+	end
+	if not heldSword(character) then
+		return false, "NotEquipped"
+	end
+	character:SetAttribute(BLOCKING, true)
+	return true, "Blocking"
 end
 
 -- target bertipe unknown: client exploit bisa mengirim apa saja. Cek dari yang paling murah.
@@ -50,13 +132,23 @@ function Combat:attack(player: Player, target: unknown, now: number): (boolean, 
 	if not (character and humanoid and root and root:IsA("BasePart") and humanoid.Health > 0) then
 		return false, "Dead"
 	end
-	local sword = character:FindFirstChild(SWORD)
-	if not (sword and sword:IsA("Tool")) then
-		return false, "NotEquipped" -- pedang masih di Backpack
+	if not heldSword(character) then
+		return false, "NotEquipped"
+	end
+	if character:GetAttribute(BLOCKING) then
+		return false, "Blocking"
+	end
+	-- Langkah combo dihitung dari pukulan yang benar-benar kena. Meleset atau ditangkis
+	-- mengembalikan combo ke langkah 1, jadi pukulan ketiga tidak bisa disiapkan ke udara.
+	local combo = Config.Combat.Combo
+	local step = 1
+	if last and now - last <= Config.Combat.ComboWindow then
+		step = (self._landed[player] or 0) + 1
 	end
 	-- Mulai di sini ayunan sah: meleset atau ditolak tetap memakai jatah cooldown.
 	self._lastSwing[player] = now
-	playSlash(sword)
+	self._landed[player] = 0
+	self.fx("Swing", character, step)
 
 	if target == nil then
 		return false, "NoTarget"
@@ -84,29 +176,29 @@ function Combat:attack(player: Player, target: unknown, now: number): (boolean, 
 		return false, "TooFar"
 	end
 
-	targetHumanoid:TakeDamage(Config.Combat.Damage)
-	if targetHumanoid.Health > 0 then
-		return true, "Hit"
+	local landed, result = self:strike(root, target, combo[step], now)
+	if landed then
+		self._landed[player] = step % #combo
 	end
 	-- Target hidup sebelum pukulan ini dan tidak ada yield sejak dicek, jadi hanya pukulan
 	-- ini yang membunuhnya: hadiah dibayar tepat sekali per kill.
-	self._playerData:addCoins(player, Config.Combat.KillReward)
-	return true, "Kill"
+	if result == "Kill" then
+		self._playerData:addCoins(player, Config.Combat.KillReward)
+	end
+	return landed, result
 end
 
 local function makeSword(): Tool
 	local tool = Instance.new("Tool")
 	tool.Name = SWORD
 	tool.CanBeDropped = false
-	tool.ToolTip = "Klik atau ketuk untuk menyerang"
-	tool.GripPos = Vector3.new(0, 0, -1.5) -- pegang di pangkal, bilah ke depan
+	tool.ToolTip = "Klik: serang. Tahan F: tangkis"
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
-	handle.Size = Vector3.new(1, 0.8, 4)
-	handle.Color = Color3.fromRGB(200, 205, 215)
-	handle.Material = Enum.Material.Metal
+	handle.Size = Vector3.new(0.3, 0.3, 1)
 	handle.CanCollide = false
 	handle.Massless = true
+	Visuals.attachSword(handle)
 	handle.Parent = tool
 	return tool
 end
@@ -122,7 +214,11 @@ function Combat:giveSword(player: Player)
 	if backpack:FindFirstChild(SWORD) or (character and character:FindFirstChild(SWORD)) then
 		return
 	end
-	makeSword().Parent = backpack
+	local sword = makeSword()
+	sword.Unequipped:Connect(function()
+		self:setBlock(player, false)
+	end)
+	sword.Parent = backpack
 end
 
 function Combat:addPlayer(player: Player)
@@ -136,45 +232,14 @@ end
 
 function Combat:removePlayer(player: Player)
 	self._lastSwing[player] = nil
+	self._landed[player] = nil
 	self._requests:removePlayer(player)
+	self._blockRequests:removePlayer(player)
 	local connection = self._characterAdded[player]
 	if connection then
 		connection:Disconnect()
 		self._characterAdded[player] = nil
 	end
-end
-
--- Boneka latihan: target untuk mencoba pedang sendirian. Hidup lagi beberapa detik setelah mati.
-local function spawnDummy()
-	local model = Instance.new("Model")
-	model.Name = "BonekaLatihan"
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = Vector3.new(2, 4, 1)
-	root.Position = DUMMY_POSITION
-	root.Anchored = true
-	root.Color = Color3.fromRGB(150, 110, 70)
-	root.Parent = model
-	local head = Instance.new("Part")
-	head.Name = "Head"
-	head.Size = Vector3.new(2, 1, 1)
-	head.Position = DUMMY_POSITION + Vector3.new(0, 2.5, 0)
-	head.Anchored = true
-	head.Color = root.Color
-	head.Parent = model
-	local humanoid = Instance.new("Humanoid")
-	humanoid.DisplayName = "Boneka Latihan"
-	humanoid.Parent = model
-	model.PrimaryPart = root
-	model:AddTag(DUMMY_TAG)
-	model.Parent = Workspace
-
-	humanoid.Died:Once(function()
-		task.delay(Config.Combat.DummyRespawn, function()
-			model:Destroy()
-			spawnDummy()
-		end)
-	end)
 end
 
 -- Pintu remote: banjir request dibuang sebelum validasi apa pun. Cooldown di attack tetap
@@ -186,11 +251,22 @@ function Combat:request(player: Player, target: unknown, now: number): (boolean,
 	return self:attack(player, target, now)
 end
 
-function Combat:start(attack: RemoteEvent)
+-- Melepas tangkisan tidak pernah dibatasi: kalau request lepas dibuang, pemain terkunci dalam
+-- posisi menangkis. Yang dibatasi hanya memulai.
+function Combat:requestBlock(player: Player, held: unknown, now: number): (boolean, string)
+	if held == true and not self._blockRequests:allow(player, now) then
+		return false, "RateLimited"
+	end
+	return self:setBlock(player, held)
+end
+
+function Combat:start(attack: RemoteEvent, block: RemoteEvent)
 	attack.OnServerEvent:Connect(function(player: Player, target: unknown)
 		self:request(player, target, os.clock())
 	end)
-	spawnDummy()
+	block.OnServerEvent:Connect(function(player: Player, held: unknown)
+		self:requestBlock(player, held, os.clock())
+	end)
 end
 
 return Combat

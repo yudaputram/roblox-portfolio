@@ -38,14 +38,44 @@ local Config = {
 	}),
 
 	Combat = table.freeze({
-		Damage = 25,
+		-- Satu entri per langkah combo. Knockback dan Lift dalam stud per detik. Dua langkah
+		-- pertama mendorong pelan supaya target masih dalam Range untuk langkah berikutnya.
+		Combo = table.freeze({
+			table.freeze({ Damage = 25, Knockback = 8, Lift = 0 }),
+			table.freeze({ Damage = 25, Knockback = 8, Lift = 0 }),
+			table.freeze({ Damage = 40, Knockback = 42, Lift = 16 }),
+		}),
 		Cooldown = 0.6, -- detik antar ayunan, per pemain
+		-- Detik sejak ayunan terakhir. Lewat dari ini combo kembali ke langkah 1. Harus lebih
+		-- besar dari Cooldown.
+		ComboWindow = 1.3,
+		KnockbackSeconds = 0.2, -- lama dorongan; target masih meluncur sedikit sesudahnya
+		-- Derajat, lebar total kerucut di depan pemain yang menangkis.
+		BlockAngle = 120,
+		-- Detik sejak ayunan sendiri sebelum tangkisan berlaku. Tanpa jeda ini, script bisa
+		-- melepas block hanya pada frame menyerang dan praktis tidak pernah terbuka.
+		BlockDelay = 0.35,
 		-- Stud antara HumanoidRootPart penyerang dan target, diukur di server. Pedang sekitar
 		-- 5 stud; sisanya kelonggaran karena target sudah bergerak saat request tiba.
 		Range = 9,
 		KillReward = 5, -- koin; tidak digandakan gamepass 2x Koin, sama seperti hadiah ronde
 		DummyRespawn = 5, -- detik setelah boneka latihan mati
-		-- Batas request Attack per pemain, di atas laju klik pemain jujur (cooldown 0,6 detik).
+		-- Jarak antar boneka lebih besar dari DummyAttack.Range, jadi boneka penyerang tidak
+		-- mengganggu pemain yang berlatih di boneka diam.
+		Dummies = table.freeze({
+			table.freeze({ Name = "Boneka Latihan", Position = Vector3.new(-9, 3, -32), Attacks = false }),
+			table.freeze({ Name = "Boneka Penyerang", Position = Vector3.new(9, 3, -32), Attacks = true }),
+		}),
+		DummyAttack = table.freeze({
+			Damage = 15,
+			Knockback = 25,
+			Lift = 0,
+			Range = 8,
+			Every = 2, -- detik antar serangan
+			Windup = 0.5, -- detik ancang-ancang, waktu pemain untuk menangkis
+		}),
+		-- Batas request Attack, dan terpisah untuk Block, per pemain. Di atas laju klik pemain
+		-- jujur (cooldown 0,6 detik).
 		RequestBurst = 10,
 		RequestsPerSecond = 5,
 	}),

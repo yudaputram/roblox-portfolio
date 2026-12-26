@@ -1,0 +1,376 @@
+"""Aset low-poly untuk demo pertarungan: pedang, boneka latihan, dan arena.
+
+Pakai: blender -b --factory-startup -P tools/blender/aset.py -- <folder hasil> [render <pedang|boneka|arena>]
+Tanpa "render": tulis combat.glb ke folder hasil dan data mesh yang dibaca game ke src/assets.
+
+Koordinat ditulis dalam sumbu Roblox (stud, Y atas, depan = -Z). Titik nol setiap aset sama dengan
+titik nol part logikanya di src/server, jadi mesh dipasang tanpa geseran.
+"""
+import json
+import os
+import random
+import sys
+from math import cos, pi, radians, sin, tau
+
+import bmesh
+import bpy
+from mathutils import Color, Matrix, Vector
+
+ARG = sys.argv[sys.argv.index("--") + 1 :]
+HASIL = ARG[0]
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "assets")
+KE_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+
+BAJA, BAJA_TERANG, EMAS = (0.70, 0.75, 0.82), (0.88, 0.91, 0.95), (0.86, 0.66, 0.26)
+KAYU, KAYU_TUA, KULIT = (0.56, 0.38, 0.22), (0.36, 0.23, 0.14), (0.30, 0.17, 0.11)
+KARUNG, TALI, JERAMI = (0.80, 0.65, 0.40), (0.62, 0.46, 0.26), (0.93, 0.79, 0.42)
+MERAH, MERAH_TUA, PUTIH, GELAP = (0.74, 0.18, 0.15), (0.50, 0.10, 0.10), (0.94, 0.92, 0.86), (0.14, 0.11, 0.10)
+BATU, BATU_TUA = (0.60, 0.60, 0.62), (0.36, 0.36, 0.40)
+
+
+class Bentuk:
+    """Kumpulan muka datar; warna disimpan per muka supaya sudut low-poly tetap tegas."""
+
+    def __init__(self):
+        self.bm = bmesh.new()
+        self.warna = self.bm.loops.layers.float_color.new("Col")
+
+    def tambah(self, titik, muka, warna, letak=Matrix()):
+        """warna: satu untuk semua muka, atau daftar sepanjang muka."""
+        v = [self.bm.verts.new(letak @ Vector(t)) for t in titik]
+        for m, w in zip(muka, warna if isinstance(warna, list) else [warna] * len(muka)):
+            f = self.bm.faces.new([v[i] for i in m])
+            for loop in f.loops:
+                loop[self.warna] = (*w, 1)
+
+    def cincin(self, irisan, warna, letak=Matrix(), sisi=8, putar=0.0):
+        """irisan = [(y, radius x, radius z)] dari bawah ke atas; radius 0 menutup jadi ujung lancip."""
+        titik, baris = [], []
+        for y, rx, rz in irisan:
+            n = 1 if rx == 0 else sisi
+            baris.append(range(len(titik), len(titik) + n))
+            titik += [(rx * cos(tau * i / sisi + putar), y, rz * sin(tau * i / sisi + putar)) for i in range(n)]
+        muka = []
+        for a, b in zip(baris, baris[1:]):
+            for i in range(sisi):
+                j = (i + 1) % sisi
+                if len(a) == 1:
+                    muka.append((a[0], b[i], b[j]))
+                elif len(b) == 1:
+                    muka.append((a[i], b[0], a[j]))
+                else:
+                    muka.append((a[i], b[i], b[j], a[j]))
+        if len(baris[0]) > 1:
+            muka.append(tuple(baris[0]))
+        if len(baris[-1]) > 1:
+            muka.append(tuple(reversed(baris[-1])))
+        self.tambah(titik, muka, warna, letak)
+
+    def balok(self, ukuran, pos, warna, rot=(0, 0, 0), serong=0.05):
+        t = bmesh.new()
+        bmesh.ops.create_cube(t, size=1)
+        for v in t.verts:
+            v.co = Vector([a * b for a, b in zip(v.co, ukuran)])
+        bmesh.ops.bevel(t, geom=t.edges[:], offset=min(serong, min(ukuran) * 0.3), segments=1, affect="EDGES")
+        t.verts.index_update()
+        self.tambah([v.co for v in t.verts], [[v.index for v in f.verts] for f in t.faces], warna, letak(pos, rot))
+        t.free()
+
+
+def letak(pos=(0, 0, 0), rot=(0, 0, 0)):
+    x, y, z = (radians(r) for r in rot)
+    return Matrix.Translation(pos) @ Matrix.Rotation(y, 4, "Y") @ Matrix.Rotation(x, 4, "X") @ Matrix.Rotation(z, 4, "Z")
+
+
+def gelang(b, y, rx, rz, tebal, warna, posisi=Matrix(), sisi=10):
+    b.cincin([(y - tebal, rx, rz), (y, rx + tebal, rz + tebal), (y + tebal, rx, rz)], warna, posisi, sisi)
+
+
+def pedang():
+    b = Bentuk()
+    depan = letak(rot=(-90, 0, 0))  # sumbu Y cincin menjadi -Z
+    b.cincin([(-0.5, 0.13, 0.15), (0.6, 0.13, 0.15)], KULIT, depan)
+    for i in range(4):
+        gelang(b, -0.35 + i * 0.25, 0.13, 0.15, 0.035, TALI, depan, 8)
+    b.cincin([(-0.82, 0.1, 0.1), (-0.66, 0.22, 0.22), (-0.5, 0.1, 0.1)], EMAS, depan)
+    b.balok((0.3, 0.9, 0.26), (0, 0, -0.68), EMAS)
+    for s in (1, -1):
+        b.balok((0.26, 0.42, 0.22), (0, s * 0.6, -0.76), EMAS, (s * 24, 0, 0))
+    # Bilah: tulang tengah tebal, mata pisau tipis berwarna lebih terang di kedua sisi.
+    irisan = [(0.085, 0), (0.06, 0.62), (0, 1), (-0.06, 0.62), (-0.085, 0), (-0.06, -0.62), (0, -1), (0.06, -0.62)]
+    titik = [(x, y * l, z) for z, l in ((-0.78, 0.27), (-3.5, 0.23)) for x, y in irisan] + [(0, 0, -4.35)]
+    muka, warna = [tuple(range(8))], [BAJA]
+    for i in range(8):
+        j = (i + 1) % 8
+        muka += [(i, j, j + 8, i + 8), (i + 8, j + 8, 16)]
+        warna += [BAJA_TERANG if i in (1, 2, 5, 6) else BAJA] * 2
+    b.tambah(titik, muka, warna)
+    return b
+
+
+def badan(kain, kain_tua, penyerang):
+    b = Bentuk()
+    b.cincin([(-3.0, 0.32, 0.32), (-0.6, 0.26, 0.26)], KAYU_TUA)
+    for sudut in (45, 135):
+        b.balok((2.6, 0.28, 0.4), (0, -2.86, 0), KAYU, (0, sudut, 0))
+    b.cincin(
+        [(-0.85, 0.35, 0.3), (-0.7, 0.8, 0.55), (-0.1, 0.98, 0.64), (0.8, 1.05, 0.66), (1.35, 0.85, 0.56), (1.6, 0.35, 0.32)],
+        kain, sisi=10, putar=pi / 10,
+    )
+    gelang(b, -0.35, 0.92, 0.62, 0.08, KULIT if penyerang else TALI)
+    gelang(b, 1.5, 0.5, 0.4, 0.08, TALI)
+    if penyerang:
+        b.balok((0.42, 0.36, 0.12), (0, -0.35, -0.68), EMAS)
+        for s in (1, -1):  # selempang silang
+            b.balok((0.24, 1.75, 0.1), (0, 0.45, -0.62), kain_tua, (0, 0, s * 38))
+            b.cincin([(0, 0.52, 0.48), (0.22, 0.42, 0.4), (0.4, 0, 0)], BAJA, letak((s * 0.98, 1.0, 0), (0, 0, -s * 18)))
+        b.balok((0.9, 0.36, 0.36), (-1.4, 0.95, 0), KAYU)
+        gelang(b, 0, 0.2, 0.2, 0.06, TALI, letak((-1.65, 0.95, 0), (0, 0, 90)), 8)
+    else:
+        b.balok((4.4, 0.38, 0.38), (0, 0.95, 0), KAYU)
+        for s in (1, -1):
+            gelang(b, 0, 0.23, 0.23, 0.07, TALI, letak((s * 1.75, 0.95, 0), (0, 0, 90)), 8)
+            for i in range(5):  # jerami keluar dari ujung lengan
+                b.cincin([(0, 0.09, 0.09), (0.45, 0, 0)], JERAMI,
+                         letak((s * 2.15, 0.95, 0), (25 * sin(tau * i / 5), 0, -s * 90 + 25 * cos(tau * i / 5))), 5)
+        # Papan sasaran di dada: lingkaran makin kecil makin ke depan.
+        for r, z, warna in ((0.62, -0.72, MERAH), (0.42, -0.75, PUTIH), (0.22, -0.78, MERAH)):
+            b.cincin([(0, r, r), (0.08, r, r)], warna, letak((0, 0.55, z), (-90, 0, 0)), 14)
+    return b
+
+
+def kepala(penyerang):
+    b = Bentuk()
+    b.cincin([(-0.62, 0.3, 0.3), (-0.45, 0.52, 0.5), (0.05, 0.64, 0.6), (0.42, 0.5, 0.48), (0.62, 0.2, 0.2)], KARUNG, sisi=10)
+    for s in (1, -1):  # mata jahitan silang
+        for miring in (45, -45):
+            b.balok((0.07, 0.3, 0.06), (s * 0.24, 0.08, -0.61), GELAP, (0, s * -14, miring), 0.01)
+    b.balok((0.46, 0.05, 0.06), (0, -0.24, -0.57), GELAP, serong=0.01)
+    if penyerang:
+        b.cincin([(0.2, 0.74, 0.7), (0.34, 0.72, 0.68), (0.62, 0.55, 0.52), (0.82, 0, 0)], BAJA, sisi=10)
+        gelang(b, 0.24, 0.7, 0.67, 0.07, BAJA_TERANG)
+        b.balok((0.14, 0.5, 0.08), (0, 0.06, -0.72), BAJA_TERANG)
+        for i in range(4):  # jambul
+            b.balok((0.14, 0.34, 0.3), (0, 0.92 - 0.05 * i * i, -0.24 + 0.24 * i), MERAH, (18 * i, 0, 0))
+    else:
+        for i in range(6):
+            b.cincin([(0, 0.08, 0.08), (0.42, 0, 0)], JERAMI,
+                     letak((0, 0.56, 0), (28 * sin(tau * i / 6), 0, 28 * cos(tau * i / 6))), 5)
+    return b
+
+
+def lengan():
+    b = Bentuk()
+    b.cincin([(-1.0, 0.2, 0.2), (0.95, 0.24, 0.24)], KAYU)
+    b.cincin([(-0.72, 0.27, 0.27), (0.0, 0.32, 0.32)], KULIT)
+    for y in (-0.62, -0.1):
+        gelang(b, y, 0.28, 0.28, 0.05, TALI, sisi=8)
+    b.cincin([(-1.2, 0.2, 0.2), (-1.0, 0.27, 0.27), (-0.8, 0.2, 0.2)], KARUNG)
+    return b
+
+
+def lantai():
+    b, acak = Bentuk(), random.Random(7)
+    b.cincin([(0, 20, 20), (0.03, 20, 20)], BATU_TUA, sisi=40)
+    cincin = [(0, 3, 6), (3, 7, 12), (7, 11.2, 18), (11.2, 15.6, 24), (15.6, 19.6, 30)]
+    for k, (r0, r1, n) in enumerate(cincin):
+        for i in range(n):
+            a0, a1 = tau * (i + 0.5 * (k % 2)) / n, tau * (i + 1 + 0.5 * (k % 2)) / n
+            celah = 0.07
+            bawah = [(r, a) for r, a in ((r0 + celah, a0), (r1 - celah, a0), (r1 - celah, a1), (r0 + celah, a1))]
+            titik = []
+            for y, susut in ((0.03, 0), (0.09, 0.05)):
+                for r, a in bawah:
+                    arah = 1 if a == a0 else -1
+                    r2 = r + (susut if r < (r0 + r1) / 2 else -susut)
+                    a2 = a + arah * (celah + susut) / max(r2, 0.6)
+                    titik.append((r2 * cos(a2), y, r2 * sin(a2)))
+            terang = acak.uniform(0.86, 1.08)
+            dasar = MERAH_TUA if k == 0 else (0.56, 0.53, 0.50) if (i + k) % 5 == 0 else BATU
+            warna = tuple(min(c * terang, 1) for c in dasar)
+            b.tambah(titik, [(7, 6, 5, 4), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], warna)
+    return b
+
+
+def pagar():
+    """Satu ruas, 6,28 stud ke arah X; 20 ruas menutup lingkaran beradius 20."""
+    b = Bentuk()
+    b.cincin([(0, 0.36, 0.36), (2.7, 0.3, 0.3), (3.05, 0, 0)], KAYU_TUA, letak((-3.14, 0, 0)))
+    for y, miring in ((1.1, 0.8), (2.15, -1.0)):
+        b.balok((6.4, 0.34, 0.2), (0, y, 0), KAYU, (0, 0, miring))
+        gelang(b, y, 0.34, 0.34, 0.07, TALI, letak((-3.14, 0, 0)), 8)
+    return b
+
+
+def panji():
+    b = Bentuk()
+    b.cincin([(0, 0.7, 0.7), (0.35, 0.55, 0.55)], BATU_TUA)
+    b.cincin([(0.3, 0.16, 0.16), (9.2, 0.12, 0.12)], KAYU_TUA)
+    b.cincin([(9.1, 0.12, 0.12), (9.4, 0.28, 0.28), (9.95, 0, 0)], EMAS)
+    b.balok((2.9, 0.18, 0.18), (0, 8.6, -0.25), KAYU)
+    # Kain bergelombang: tiga lipatan, ujung bawah bercabang.
+    x = [-1.2, -0.4, 0.4, 1.2]
+    z = [-0.42, -0.26, -0.42, -0.26]
+    bawah = [3.4, 4.2, 4.2, 3.4]
+    for i in range(3):
+        for y0, y1, warna in ((None, 8.0, MERAH), (8.0, 8.55, EMAS)):
+            ya, yb = (bawah[i], bawah[i + 1]) if y0 is None else (y0, y0)
+            t = [(x[i], ya, z[i]), (x[i + 1], yb, z[i + 1]), (x[i + 1], y1, z[i + 1]), (x[i], y1, z[i])]
+            t += [(a, c, d + 0.06) for a, c, d in t]
+            b.tambah(t, [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], warna)
+    b.balok((1.0, 1.0, 0.06), (0, 6.3, -0.44), PUTIH, (0, 0, 45), 0.02)
+    b.balok((0.55, 0.55, 0.06), (0, 6.3, -0.48), EMAS, (0, 0, 45), 0.02)
+    return b
+
+
+def tong():
+    b = Bentuk()
+    b.cincin([(0, 0.85, 0.85), (0.7, 1.08, 1.08), (1.7, 1.08, 1.08), (2.4, 0.85, 0.85)], KAYU, sisi=12)
+    for y, r in ((0.45, 1.0), (1.95, 1.0)):
+        gelang(b, y, r, r, 0.07, BAJA, sisi=12)
+    b.cincin([(2.38, 0.74, 0.74), (2.44, 0.74, 0.74)], KAYU_TUA, sisi=12)
+    return b
+
+
+ASET = {
+    "Sword": pedang,
+    "DummyBody": lambda: badan(KARUNG, TALI, False),
+    "DummyHead": lambda: kepala(False),
+    "AttackerBody": lambda: badan(MERAH, MERAH_TUA, True),
+    "AttackerHead": lambda: kepala(True),
+    "AttackerArm": lengan,
+    "ArenaFloor": lantai,
+    "ArenaFence": pagar,
+    "ArenaBanner": panji,
+    "ArenaBarrel": tong,
+}
+
+
+def material():
+    mat = bpy.data.materials.new("Warna")
+    mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Roughness"].default_value = 0.65
+    vertex = mat.node_tree.nodes.new("ShaderNodeVertexColor")
+    vertex.layer_name = "Col"
+    mat.node_tree.links.new(vertex.outputs["Color"], bsdf.inputs["Base Color"])
+    return mat
+
+
+def objek(nama, bentuk, mat):
+    bm = bentuk.bm
+    for f in bm.faces:
+        for loop in f.loops:
+            loop[bentuk.warna] = (*Color(loop[bentuk.warna][:3]).from_srgb_to_scene_linear(), 1)
+    bm.transform(KE_BLENDER)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new(nama)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(mat)
+    ob = bpy.data.objects.new(nama, mesh)
+    bpy.context.collection.objects.link(ob)
+    return ob
+
+
+def data_mesh(bentuk):
+    """Data untuk EditableMesh di Visuals.luau: titik, palet sRGB, dan segitiga [a, b, c, warna] dengan indeks mulai 1."""
+    bm = bentuk.bm
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bm.verts.index_update()
+    palet, segitiga = [], []
+    for f in bm.faces:
+        warna = [round(c, 3) for c in f.loops[0][bentuk.warna][:3]]
+        if warna not in palet:
+            palet.append(warna)
+        segitiga.append([v.index + 1 for v in f.verts] + [palet.index(warna) + 1])
+    # MeshPart diletakkan dari titik tengah mesh, jadi titik ditulis relatif terhadap Center.
+    lo, hi = (Vector([f(v.co[i] for v in bm.verts) for i in range(3)]) for f in (min, max))
+    tengah = (lo + hi) / 2
+    titik = [[round(x, 4) for x in v.co - tengah] for v in bm.verts]
+    return {"Center": [round(x, 4) for x in tengah], "Points": titik, "Colors": palet, "Triangles": segitiga}
+
+
+def ekspor():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    mat = material()
+    for nama, buat in ASET.items():
+        data = data_mesh(buat())
+        with open(os.path.join(DATA, nama + ".json"), "w", newline="\n") as f:
+            json.dump(data, f, separators=(",", ":"))
+        print("UKUR", nama, len(data["Triangles"]), "segitiga")
+        objek(nama, buat(), mat)
+    bpy.ops.export_scene.gltf(filepath=os.path.join(HASIL, "combat.glb"), export_format="GLB", export_yup=True,
+                              export_vertex_color="ACTIVE", export_all_vertex_colors=True)
+
+
+def kamera(dari, ke, lensa=45):
+    cam = bpy.data.objects.new("Kamera", bpy.data.cameras.new("Kamera"))
+    cam.data.lens = lensa
+    bpy.context.collection.objects.link(cam)
+    a, z = KE_BLENDER @ Vector(dari), KE_BLENDER @ Vector(ke)
+    cam.location = a
+    cam.rotation_euler = (z - a).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.scene.camera = cam
+
+
+def render(nama):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    mat = material()
+
+    def taruh(aset, posisi):
+        objek(aset, ASET[aset](), mat).matrix_world = KE_BLENDER @ posisi @ KE_BLENDER.inverted()
+
+    def boneka(x, z, penyerang):
+        a = "Attacker" if penyerang else "Dummy"
+        taruh(a + "Body", letak((x, 3, z)))
+        taruh(a + "Head", letak((x, 5.2, z)))
+        if penyerang:
+            bahu = letak((x + 1.4, 4.2, z), (70, 0, 0))
+            taruh(a + "Arm", bahu @ letak((0, -0.8, 0)))
+            taruh("Sword", bahu @ letak((0, -1.8, 0), (-90, 0, 0)))
+
+    if nama == "pedang":
+        taruh("Sword", letak(rot=(0, 90, 0)))
+        kamera((-1.7, 1.6, -6), (-1.7, 0, 0))
+    elif nama == "boneka":
+        boneka(3, 0, False)
+        boneka(-3, 0, True)
+        kamera((0, 5.5, -17), (0, 3, 0))
+    else:
+        taruh("ArenaFloor", letak())
+        for i in range(20):
+            sudut = 360 * i / 20
+            if i not in (4, 5, 6):  # bukaan menghadap kamera
+                a = radians(sudut)
+                taruh("ArenaFence", letak((20 * cos(a), 0, -20 * sin(a)), (0, sudut + 90, 0)))
+        for x, z, r in ((-14, 12, 150), (14, 12, 210), (-6.2, 18, 170), (6.2, 18, 190)):
+            taruh("ArenaBanner", letak((x, 0, z), (0, r - 180, 0)))
+        for x, z in ((-16.5, 6), (-15.2, 8.2), (16.4, 6.5)):
+            taruh("ArenaBarrel", letak((x, 0, z)))
+        boneka(-6, 2, False)
+        boneka(6, 2, True)
+        kamera((0, 13, -34), (0, 2, 2), 38)
+
+    dunia = bpy.data.worlds.new("Langit")
+    bpy.context.scene.world = dunia
+    dunia.use_nodes = True
+    dunia.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.58, 0.72, 1)
+    matahari = bpy.data.objects.new("Matahari", bpy.data.lights.new("Matahari", "SUN"))
+    matahari.data.energy = 3
+    matahari.rotation_euler = (radians(48), 0, radians(150 if nama != "arena" else 160))
+    bpy.context.collection.objects.link(matahari)
+    sc = bpy.context.scene
+    sc.render.engine = "BLENDER_EEVEE"
+    sc.view_settings.view_transform = "Standard"
+    sc.render.resolution_x, sc.render.resolution_y = 1400, 700
+    sc.render.filepath = os.path.join(HASIL, nama + ".png")
+    bpy.ops.render.render(write_still=True)
+
+
+os.makedirs(HASIL, exist_ok=True)
+if len(ARG) > 1:
+    render(ARG[2])
+else:
+    ekspor()

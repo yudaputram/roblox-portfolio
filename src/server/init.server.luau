@@ -4,14 +4,17 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Arena = require(script.Arena)
 local CoinPickup = require(script.CoinPickup)
 local Combat = require(script.Combat)
+local Dummies = require(script.Dummies)
 local Monetization = require(script.Monetization)
 local PlayerData = require(script.PlayerData)
 local Rounds = require(script.Rounds)
 local Shop = require(script.Shop)
 local StatsMirror = require(script.StatsMirror)
 local Store = require(script.Store)
+local Visuals = require(script.Visuals)
 
 -- Client hanya boleh meminta lewat remote ini; keputusannya tetap di server.
 local function makeRemote(parent: Instance, name: string): RemoteEvent
@@ -26,6 +29,11 @@ remotes.Name = "Remotes"
 local buyItem = makeRemote(remotes, "BuyItem") -- client -> server: (itemId: string)
 local buyResult = makeRemote(remotes, "BuyResult") -- server -> satu client: (itemId, "Ok" | "NotEnoughCoins" | "AlreadyOwned")
 local attack = makeRemote(remotes, "Attack") -- client -> server: (target: Model?), tanpa balasan
+local block = makeRemote(remotes, "Block") -- client -> server: (held: boolean), tanpa balasan
+-- server -> semua client: hanya tampilan, jadi boleh hilang di jaringan. Bentuknya di CombatFx.luau.
+local combatFx = Instance.new("UnreliableRemoteEvent")
+combatFx.Name = "CombatFx"
+combatFx.Parent = remotes
 remotes.Parent = ReplicatedStorage
 
 local playerData = PlayerData.new({
@@ -59,12 +67,18 @@ end, function(player: Player)
 	rounds:onCollected(player)
 end)
 
-local combat = Combat.new(playerData)
+Visuals.load() -- sebelum pedang dan boneka pertama dibuat
+Arena.build()
+
+local combat = Combat.new(playerData, function(...)
+	combatFx:FireAllClients(...)
+end)
 
 shop:connect(buyItem, buyResult)
 coinPickup:start()
 rounds:start()
-combat:start(attack)
+combat:start(attack, block)
+Dummies.start(combat)
 playerData:startAutosave()
 game:BindToClose(function()
 	playerData:closeAll()

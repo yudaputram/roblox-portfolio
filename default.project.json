@@ -15,6 +15,12 @@
       }
     },
 
+    "ServerStorage": {
+      "Assets": {
+        "$path": "src/assets"
+      }
+    },
+
     "StarterPlayer": {
       "StarterPlayerScripts": {
         "Client": {
@@ -32,15 +38,17 @@
         "$properties": {
           "Anchored": true,
           "Color": [
-            0.38823,
-            0.37254,
-            0.38823
+            0.36,
+            0.5,
+            0.3
           ],
+          "Material": "Grass",
           "Locked": true,
-          "Position": [
-            0,
-            -10,
-            0
+          "CFrame": [
+            0, -10, 0,
+            1, 0, 0,
+            0, 1, 0,
+            0, 0, 1
           ],
           "Size": [
             512,
@@ -48,19 +56,42 @@
             512
           ]
         }
+      },
+      "SpawnLocation": {
+        "$className": "SpawnLocation",
+        "$properties": {
+          "Anchored": true,
+          "Duration": 3,
+          "CFrame": [
+            0, 0.5, 0,
+            1, 0, 0,
+            0, 1, 0,
+            0, 0, 1
+          ],
+          "Size": [
+            12,
+            1,
+            12
+          ]
+        }
       }
     },
     "Lighting": {
       "$properties": {
         "Ambient": [
-          0,
-          0,
-          0
+          0.45,
+          0.45,
+          0.5
         ],
         "Brightness": 2,
         "GlobalShadows": true,
         "Outlines": false,
-        "Technology": "Voxel"
+        "OutdoorAmbient": [
+          0.6,
+          0.6,
+          0.65
+        ],
+        "Technology": "ShadowMap"
       }
     },
     "SoundService": {

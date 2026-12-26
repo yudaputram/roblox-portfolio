@@ -1,6 +1,7 @@
--- Pedang di client: saat pemain mengayun, usulkan target terdekat ke server. Server yang
--- memutuskan kena atau tidak; client tidak pernah mengubah nyawa siapa pun.
+-- Pedang di client: saat pemain mengayun, usulkan target terdekat ke server; saat tombol
+-- tangkis ditahan, kirim niatnya. Server yang memutuskan kena, combo, dan tangkisan.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -33,12 +34,91 @@ function Sword.pickTarget(character: Model): Model?
 	return best
 end
 
-function Sword.start(player: Player, attack: RemoteEvent)
+-- Tombol sentuh di kiri tombol lompat bawaan. Hanya terlihat di layar sentuh saat pedang dipegang.
+local function makeBlockButton(playerGui: Instance): TextButton
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "CombatControls"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	local button = Instance.new("TextButton")
+	button.Name = "BlockButton"
+	button.AnchorPoint = Vector2.new(1, 1)
+	button.Position = UDim2.new(1, -180, 1, -24)
+	button.Size = UDim2.fromOffset(76, 76)
+	button.BackgroundColor3 = Color3.fromHex("1B2130")
+	button.BackgroundTransparency = 0.15
+	button.TextColor3 = Color3.fromHex("FFFFFF")
+	button.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
+	button.TextSize = 18
+	button.Text = "Block"
+	button.Visible = false
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = button
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Color = Color3.fromHex("8A94A6")
+	stroke.Thickness = 2
+	stroke.Parent = button
+	button.Parent = gui
+	gui.Parent = playerGui
+	return button
+end
+
+-- F di keyboard, L2 di gamepad (R2 sudah menyerang), tombol di layar sentuh. Mengembalikan fungsi
+-- untuk memberi tahu apakah pedang sedang dipegang; tanpa pedang, tombolnya tidak diambil.
+local function bindBlock(player: Player, block: RemoteEvent): (boolean) -> ()
+	local button = makeBlockButton(player:WaitForChild("PlayerGui"))
+	local context = Instance.new("InputContext")
+	context.Name = "Combat"
+	context.Enabled = false
+	local action = Instance.new("InputAction")
+	action.Name = "Block"
+	action.Type = Enum.InputActionType.Bool
+	action.Parent = context
+	for name, props in
+		{
+			Keyboard = { KeyCode = Enum.KeyCode.F },
+			Gamepad = { KeyCode = Enum.KeyCode.ButtonL2 },
+			Touch = { UIButton = button },
+		} :: { [string]: any }
+	do
+		local binding = Instance.new("InputBinding")
+		binding.Name = name
+		for key, value in props do
+			(binding :: any)[key] = value
+		end
+		binding.Parent = action
+	end
+	action.StateChanged:Connect(function(held: boolean)
+		block:FireServer(held)
+	end)
+	context.Parent = ReplicatedStorage
+
+	local function updateButton()
+		button.Visible = context.Enabled and UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	end
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(updateButton)
+	return function(equipped: boolean)
+		context.Enabled = equipped
+		updateButton()
+	end
+end
+
+function Sword.start(player: Player, attack: RemoteEvent, block: RemoteEvent)
+	local setEquipped = bindBlock(player, block)
 	-- Pedang baru dibuat tiap spawn; satu koneksi per Tool walau dipegang dan dilepas berkali-kali.
 	local hooked = setmetatable({}, { __mode = "k" }) :: { [Instance]: boolean }
 	local function hook(child: Instance)
-		if child:IsA("Tool") and child.Name == SWORD and not hooked[child] then
+		if not (child:IsA("Tool") and child.Name == SWORD) then
+			return
+		end
+		setEquipped(true)
+		if not hooked[child] then
 			hooked[child] = true
+			child.Unequipped:Connect(function()
+				setEquipped(false)
+			end)
 			child.Activated:Connect(function()
 				local character = player.Character
 				if character then
@@ -54,6 +134,7 @@ function Sword.start(player: Player, attack: RemoteEvent)
 		if childAdded then
 			childAdded:Disconnect()
 		end
+		setEquipped(false)
 		childAdded = character.ChildAdded:Connect(hook) -- Tool pindah ke karakter saat dipegang
 		for _, child in character:GetChildren() do
 			hook(child)
