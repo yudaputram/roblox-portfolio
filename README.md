@@ -1,6 +1,6 @@
 # Coin Simulator (Roblox, Luau, Rojo)
 
-A small coin-collecting game built over twelve days as a learning project and portfolio piece. Players pick up coins, spend them in a shop, fight with a sword (three-hit combo, block, knockback), and compete in timed rounds. The server decides every coin, purchase, hit, and round result; the client only shows state and sends requests.
+A small coin-collecting game built over thirteen days as a learning project and portfolio piece. Players pick up coins, spend them in a shop, fight with a sword (three-hit combo, block, knockback), take on a boss, and compete in timed rounds. The server decides every coin, purchase, hit, and round result; the client only shows state and sends requests.
 
 Status: runs in Roblox Studio (Play solo, and combat with two test clients). Saving was tested against the real Roblox DataStore from Studio in a private experience, not with live players. Robux purchases have never run against Roblox's live services. See [Known gaps](#known-gaps).
 
@@ -19,7 +19,10 @@ Status: runs in Roblox Studio (Play solo, and combat with two test clients). Sav
 | Block | Hold F, L2 or an on-screen button (keyboard tested; gamepad and touch hardware not). Stops damage and knockback from a 120 degree cone in front. No attacking while blocking. | [Day 11](docs/hari-11.md) |
 | Training dummies | One stands still for combo practice, one attacks so blocking can be tried alone. Both respawn after 5 seconds. | [Day 11](docs/hari-11.md) |
 | Combat visuals | A different swing per combo step, damage numbers, a block marker. The sword, dummies and arena are low-poly meshes generated in Blender by a script in this repo. | [Day 11](docs/hari-11.md) |
-| Anti-exploit pass | One per-player rate limiter shared by the shop and sword remotes, per-player state cleared on leave, respawn-safe client connections. | [Day 9](docs/hari-09.md) |
+| Boss fight | The Bellwarden has three attacks, each with a ground warning before it lands: gold can be blocked, red has to be dodged. Hits and blocks drain its stance; at zero it is staggered for 6 seconds. | [Day 13](docs/hari-13.md) |
+| Execute cutscene | Within 12 studs of a staggered boss, an EXECUTE button starts an 8-second finisher with its own camera path, sky and synchronized animation. It can be skipped, pays 25 coins, and gives back controls, camera and sky when it ends. | [Day 13](docs/hari-13.md) |
+| Lock-on | R or D-pad up keeps the camera on a target. It only affects the camera and which target the client proposes. | [Day 13](docs/hari-13.md) |
+| Anti-exploit pass | One per-player rate limiter shared by the shop, sword and boss remotes, per-player state cleared on leave, respawn-safe client connections. | [Day 9](docs/hari-09.md) |
 
 ## Architecture
 
@@ -44,17 +47,22 @@ src/assets  -> ServerStorage.Assets                  (mesh data written by tools
 | `ShopDisplay` | server | Builds the kiosk, its prompt, and the item models used for UI previews. Decoration only. |
 | `CoinPickup` | server | Binds every `Koin`-tagged part, pays through `PlayerData`, hides and respawns coins. |
 | `Rounds` | server | Round state machine; writes phase, end time and winners as attributes. |
-| `Combat` | server | Gives the sword, validates `Attack` and `Block` requests, counts the combo, applies damage and knockback. |
+| `Combat` | server | Gives the sword, validates `Attack` and `Block` requests, counts the combo, applies damage and knockback. Can lock a character so it neither deals nor takes damage. |
+| `Boss` | server | Boss state machine: attacks, stance, stagger, EXECUTE, cutscene clock, reward. State reaches clients as attributes. |
 | `Dummies` | server | Spawns the training dummies. The attacking one hits through the same `Combat:strike` as players. |
 | `Visuals`, `Arena` | server | Build meshes from `src/assets` with `EditableMesh` at startup, so no asset is uploaded. Decoration only. |
 | `Monetization` | server | `ProcessReceipt` and game pass ownership, with injectable Roblox calls. |
-| `RateLimit` | server | Token bucket per player, shared by `Shop` and `Combat`. |
+| `RateLimit` | server | Token bucket per player, shared by `Shop`, `Combat` and `Boss`. |
 | `init.client` | client | Reads the mirrored data, sends buy requests, shows replies. |
 | `ShopView`, `RoundStatus` | client | Draw the HUD and shop from a view state; no data access, no remotes. |
-| `Sword` | client | On swing, proposes the nearest target to the server. Sends block press and release through the Input Action System. |
+| `Sword` | client | On swing, proposes the nearest target to the server. Sends block press and release. |
+| `Controls` | client | Binds one action to keyboard, gamepad and a touch button through the Input Action System. |
+| `LockOn` | client | Picks a target and turns the camera toward it. |
 | `CombatFx` | client | Draws swings, damage numbers and block markers from server events. |
+| `BossHud` | client | Boss health and stance bars, and the EXECUTE button. |
+| `BossFx`, `Cutscene` | client | Attack warnings, boss animation, and the finisher's camera, sky and sound. |
 
-`tests/shop.luau` holds the shop test suite. `tests.project.json` builds the game plus that folder; the normal build does not include it.
+`tests/` holds the shop, combat and boss test suites. `tests.project.json` builds the game plus that folder; the normal build does not include it.
 
 `src/shared/Hello.luau` is left over from the project template and nothing requires it.
 
@@ -76,6 +84,9 @@ Each decision has a test that tries to break it. Results are in section 5 of the
 | Sword hits are measured from server positions: range 9 studs, 0.6 s cooldown, allowlisted targets. | 300 `Attack` requests at once from 24 studs: no damage. From 5 studs: one hit. ([Day 8](docs/hari-08.md), [11](docs/hari-11.md)) |
 | The combo step is counted on the server from hits that landed. | The client sends step 3 and 9999 damage 300 times: one hit for 25. Two swings into the air, then a hit: still 25. ([Day 11](docs/hari-11.md)) |
 | Block state lives on the server and is read when the hit arrives. | The client sets its own `Blocking` attribute: it still takes damage. Attacking while blocking: refused. Blocking with the back turned: 25 damage. ([Day 11](docs/hari-11.md)) |
+| EXECUTE carries no arguments. The server checks boss state, range, weapon and health. | 200 requests with junk arguments while the boss still has stance: refused, boss at full health, 0 coins. Requests from 20 studs on a staggered boss (range 12): refused. ([Day 13](docs/hari-13.md)) |
+| One execution at a time. The immunity it grants is released on every exit. | Two players ask at once: the second gets `Busy`. Finish, skip, death, respawn and leaving are each tested; mutants that keep the lock or the anchor fail the suite. ([Day 13](docs/hari-13.md)) |
+| The server times the finishing blow and the end of the cutscene. | A client that never answers: the boss still falls and returns. Only the executing player can skip, once, and the reward is still paid once. ([Day 13](docs/hari-13.md)) |
 | A collected coin is tracked in a server table, not by `CanTouch`. | The client re-enables a hidden coin on its side, then moves its own character in and out of it 10 times in 6 seconds: no coins. ([Day 10](docs/hari-10.md)) |
 | Tags set by the client are ignored. | The client tags the Baseplate as a coin: nothing pays. ([Day 9](docs/hari-09.md)) |
 | A failed load never saves defaults over real data, and never kicks the player. | 47 checks against a fake store: lock held by another server, lease expiry, retries, permanent errors. In Studio the player plays offline with a notice. ([Day 4](docs/hari-04.md)) |
@@ -86,10 +97,14 @@ Each decision has a test that tries to break it. Results are in section 5 of the
 - Teleport: character position is owned by the client. A modified client can move next to a target and land a hit about one second later (measured on Day 8). There is no server-side movement check yet; the options and why it was deferred are in [Day 9](docs/hari-09.md).
 - Walk speed and jumps are simulated by the owning client, so a modified client can move as if it had Speed Boots without buying them. Coins and owned items are not affected.
 - Facing and knockback run on the victim's client, as for any Roblox character. A modified client can always face its attacker while blocking, or delete the knockback constraint. Damage and rewards are not affected.
+- The same applies to EXECUTE: a modified client can move next to a staggered boss and finish it. It still pays 25 coins once.
+- The boss has not been fought by two real clients at once. The second player in its tests is a real character with a fake player object, and the check that another player's execution leaves your camera alone was simulated on one client.
+- The boss and cutscene were not tested under real latency, or with gamepad and touch hardware. Boss sounds are Roblox built-in files and were heard in Studio only.
+- The boss can be farmed for at most about 1.5 coins per second (8 hits plus the 12-second return, for 25 coins).
 - The server does not check walls between attacker and target.
 - A swing is drawn after the server accepts it, so it starts one round trip late. Not measured under real latency.
 - Killing both dummies in turn can pay up to about 1.5 coins per second, more than coin pickups without the 2x pass (1 per second).
-- In a published game the meshes need the "Allow Mesh / Image APIs" setting. Without it, combat runs with plain parts and no arena, and the shop runs without previews. The setting is on in the private test experience, where the meshes were seen from Studio only.
+- In a published game the meshes need the "Allow Mesh / Image APIs" setting. Without it, combat and the boss run with plain parts and no arena, and the shop runs without previews. The setting is on in the private test experience, where the meshes were seen from Studio only.
 - Coin touches have no distance check, so a modified client could report touches from far away. Day 9, exercise 3 adds one.
 - A player standing inside a coin is paid each time it reappears (once per 8 seconds).
 - The real DataStore was tested with one player in Studio, in a private experience. Session lock conflicts between two servers, outages and retries were tested with a fake store only.
@@ -107,19 +122,21 @@ rokit install        # rojo 7.7.1, selene 0.32.0, StyLua 2.6.0 from rokit.toml
 rojo serve           # serves default.project.json on port 34872
 ```
 
-In Studio, open a new Baseplate place, connect the Rojo plugin, then press Play. The server script creates the coins, remotes, kiosk, sword, dummies and arena. To get a place file instead:
+In Studio, open a new Baseplate place, connect the Rojo plugin, then press Play. The server script creates the coins, remotes, kiosk, sword, dummies, boss and both arenas. To get a place file instead:
 
 ```bash
 rojo build -o coin-simulator.rbxlx
 ```
 
-The Day 11 and 12 tests ran on built files opened in Studio. Days 1 to 10 were tested through `rojo serve` in a Baseplate place.
+The Day 11 to 13 tests ran on built files opened in Studio. Days 1 to 10 were tested through `rojo serve` in a Baseplate place.
 
-To run the shop tests, build the test place, open it, press Play, and run the second line in the server command bar:
+To run the tests, build the test place, open it, press Play, and run the other lines in the server command bar:
 
 ```text
 rojo build tests.project.json -o tests.rbxl
 require(game.ServerStorage.Tests.shop)()
+require(game.ServerStorage.Tests.combat)()
+require(game.ServerStorage.Tests.boss)()
 ```
 
 To regenerate the meshes (Blender 5.3):
@@ -143,8 +160,9 @@ stylua --check src tests
 - Day 11 replaced the Day 8 suite: 90 of 90 checks passed and 19 of 19 mutants were caught. PvP ran with a real server and two real clients through `StudioTestService`: combo, knockback, block, and one 5-coin reward per kill. The suites for Days 3 to 7, 9 and 10 were not run again, because the modules they cover did not change.
 - Day 12 added `tests/shop.luau`: 85 of 85 checks passed and 18 of 18 mutants were caught. The Day 11 combat suite ran again (90 of 90), because the sword and dummies use the changed mesh code.
 - Day 12 also ran the real DataStore from Studio in a private experience: buy two items, stop, read the raw record, start a new session. Both items and the 16 coins came back, the session lock was taken and released, and fake prices, edited coins and 200 requests at once were all refused.
-- `tests/shop.luau` is the only suite in this repository. The others were run from outside it and are not committed. Each lesson lists its tests, mutants, and live results in section 5.
+- Day 13 added `tests/boss.luau`: 173 of 173 checks passed and all 35 deliberately broken versions were caught. The shop (85 of 85) and combat (90 of 90) suites ran again in the same Play session, after the last code change.
+- The shop, combat and boss suites are in `tests/`. The suites for Days 3 to 10 were run from outside this repository and are not committed. Each lesson lists its tests, mutants, and live results in section 5.
 
 ## Documentation
 
-The lessons are in Indonesian, one per day: [docs/README.md](docs/README.md). Also: a [security review checklist](docs/keamanan-checklist.md), a [demo video script](docs/rekam-demo.md), a [combat video script](docs/rekam-demo-combat.md), and a [shop video script](docs/rekam-demo-toko.md).
+The lessons are in Indonesian, one per day: [docs/README.md](docs/README.md). Also: a [security review checklist](docs/keamanan-checklist.md), a [demo video script](docs/rekam-demo.md), a [combat video script](docs/rekam-demo-combat.md), a [shop video script](docs/rekam-demo-toko.md), and a [boss video script](docs/rekam-demo-boss.md).

@@ -28,6 +28,7 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
    - Cek: baca parameter setiap handler. Nama seperti `price`, `damage`, `amount`, `reward`, `position`, `hitPart` adalah tanda bahaya.
    - Di repo ini: `BuyItem` hanya membawa `itemId`; harga dari `Config.Items` (Hari 2). `Attack` hanya membawa target (Hari 8).
    - Nomor langkah combo juga hasil, bukan argumen. Di Hari 11 server menghitungnya dari pukulan yang kena; client yang mengirim langkah 3 dan 9999 damage tetap memberi 25. Contoh gagal: mutan "combo naik walau meleset", pukulan 40 bisa disiapkan dengan dua ayunan kosong.
+   - Remote paling aman adalah yang tidak membawa argumen. `Execute` dan `SkipCutscene` (Hari 13) hanya berarti "saya mau"; sasaran, jarak, damage, dan hadiah dihitung server.
 
 2. Apakah tipe setiap argumen dicek sebelum dipakai, termasuk `nil`, NaN, table, string sangat panjang, dan Instance?
    - Cek: baris pertama handler harus `type(x) ~= "string"` atau `typeof(x) ~= "Instance"`. Memanggil `:IsA` pada string langsung error.
@@ -44,6 +45,7 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
 5. Apakah handler yield (`...Async`, `WaitForChild`, `task.wait`) di antara cek dan penulisan state?
    - Cek: di setiap handler, cari panggilan yield sebelum state diklaim. Request kedua dari pemain yang sama bisa masuk saat yang pertama menunggu.
    - Contoh: R14 Hari 6, receipt yang sama datang lagi saat save pertama masih berjalan. Combat (Hari 8) tidak punya yield di antara cek nyawa dan `TakeDamage`.
+   - Dua pemain yang meminta EXECUTE bersamaan (Hari 13): state diubah tanpa yield, jadi yang kedua mendapat `Busy`.
 
 6. Apakah balasan dikirim hanya ke pemain yang bersangkutan dengan isi minimal?
    - Cek: `FireAllClients` yang membawa data pribadi adalah temuan. `BuyResult` memakai `FireClient` dan hanya membalas alasan yang wajar untuk pemain jujur.
@@ -60,7 +62,7 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
    - Dokumentasi `MarketplaceService`: di server, `wasPurchased` adalah hasil akhir pembelian; di client tidak boleh dipakai untuk logika.
 
 3. Apakah setiap hadiah dibayar tepat sekali?
-   - Contoh gagal: mutan M5 Hari 8 (hadiah kill dibayar setiap pukulan ke mayat). T6 Hari 7 (hadiah ronde tidak dibayar ulang selama fase Result).
+   - Contoh gagal: mutan M5 Hari 8 (hadiah kill dibayar setiap pukulan ke mayat). T6 Hari 7 (hadiah ronde tidak dibayar ulang selama fase Result). Mutan "hadiah dobel" Hari 13 (setiap langkah sesudah ledakan membayar lagi).
 
 4. Apakah pengali (2x Koin, VIP) dipasang di satu tempat saja?
    - Di repo ini hanya di `CoinPickup`. Hadiah kill dan ronde sengaja tidak digandakan (Hari 8).
@@ -87,7 +89,7 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
    - `Touched` dilaporkan oleh client pemilik fisika karakter. Cek jarak: latihan 3 Hari 9.
 
 3. Apakah ada validasi gerak (teleport, kecepatan)?
-   - Kalau tidak ada, tulis sebagai risiko yang diketahui, jangan dianggap aman. Repo ini belum punya: tes live 10 Hari 8 (pindah ke samping boneka, tunggu 1 detik, pukulan diterima).
+   - Kalau tidak ada, tulis sebagai risiko yang diketahui, jangan dianggap aman. Repo ini belum punya: tes live 10 Hari 8 (pindah ke samping boneka, tunggu 1 detik, pukulan diterima). EXECUTE di Hari 13 punya celah yang sama: jaraknya dicek server, tetapi posisi pemain datang dari client.
    - Kecepatan lari dan lompat juga milik client. Efek Speed Boots (Hari 12) bisa ditiru tanpa membeli, jadi jangan menjual kecepatan sebagai keunggulan di mode kompetitif tanpa validasi gerak.
    - Arah hadap karakter juga milik client. Aturan yang bergantung pada arah (tangkisan depan di Hari 11) menahan pemain jujur, bukan exploiter yang memutar karakternya.
 
@@ -100,7 +102,7 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
 ## 5. Lifecycle dan memori
 
 1. Apakah setiap tabel yang kuncinya `Player` dibersihkan di `PlayerRemoving`?
-   - Cek: cocokkan hasil `grep -rn "\[Player\]" src` dengan isi handler `PlayerRemoving`. Di repo ini grep menemukan 11 deklarasi, tetapi saat jalan ada 13 tabel karena `RateLimit` dipakai tiga instance (Shop, serta Attack dan Block di Combat). Semuanya dibersihkan lewat `removePlayer` atau `unload` (tabel Hari 9 di `hari-09.md`, ditambah `_landed` dan `_blockRequests` dari Hari 11, serta `_characterAdded` di `Equipment` dari Hari 12). Satu deklarasi bisa berarti lebih dari satu tabel.
+   - Cek: cocokkan hasil `grep -rn "\[Player\]" src` dengan isi handler `PlayerRemoving`. Di repo ini grep menemukan 11 deklarasi, tetapi saat jalan ada 15 tabel karena `RateLimit` dipakai lima instance (Shop, Attack dan Block di Combat, serta Execute dan SkipCutscene di Boss). Semuanya dibersihkan lewat `removePlayer` atau `unload` (tabel Hari 9 di `hari-09.md`, ditambah `_landed` dan `_blockRequests` dari Hari 11, serta `_characterAdded` di `Equipment` dari Hari 12). Satu deklarasi bisa berarti lebih dari satu tabel.
 
 2. Apakah koneksi ke karakter diputus saat respawn?
    - Karakter lama tidak selalu di-Destroy (diukur di Hari 9: `Parent` menjadi `nil`, `Destroying` tidak menyala). Koneksi ke karakter lama tetap hidup; kalau handler-nya memegang karakter, model lama ikut tertahan di memori (penahanan memori tidak diukur di repo ini). Tes "pedang tetap jalan setelah respawn" tidak membuktikan perbaikan ini, karena juga lolos tanpa `Disconnect`.
@@ -110,6 +112,10 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
 
 4. Apakah instance sementara dihapus?
    - Contoh: `toolanim` di pedang (Hari 8). Tanpa `task.delay(1, anim.Destroy, anim)` server menumpuk satu objek per ayunan. Di Hari 11 penggantinya adalah `Knockback` di target: dihapus setelah 0,2 detik, dan pukulan baru menghapus yang lama (mutan "pendorong menumpuk").
+
+5. Apakah kunci, kekebalan, atau jangkar sementara dilepas di semua cara keluar?
+   - Cek: daftar semua akhirnya (selesai, dilewati, mati, respawn, keluar) dan pastikan semuanya lewat satu fungsi. Kekebalan yang tertinggal sama dengan cheat gratis.
+   - Contoh gagal: mutan "kunci tidak dilepas", "jangkar tidak dilepas", dan "menunggu client selamanya" di Hari 13.
 
 ## 6. Bukti yang diminta dari klien (atau dari diri sendiri)
 
