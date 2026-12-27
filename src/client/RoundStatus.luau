@@ -19,24 +19,24 @@ function RoundStatus.text(round: Round, now: number, me: string, myScore: number
 	local seconds = math.max(0, math.ceil((round.endsAt or 0) - now))
 	if round.phase == "Intermission" then
 		if round.endsAt == 0 then
-			return "Menunggu pemain lain"
+			return "Waiting for more players"
 		end
-		return `Ronde mulai dalam {seconds} detik`
+		return `Next round in {seconds}s`
 	elseif round.phase == "Round" then
-		return `Ronde: {seconds} detik lagi. Skor kamu: {myScore}`
+		return `Round: {seconds}s left. Your score: {myScore}`
 	elseif round.phase == "Result" then
 		local names = if round.winners and round.winners ~= "" then string.split(round.winners, ",") else {}
 		if #names == 0 then
-			return "Ronde selesai. Tidak ada pemenang."
+			return "Round over. No winner."
 		elseif table.find(names, me) then
 			-- Fakta yang sama dengan yang dipakai server untuk membayar hadiah.
-			return `Kamu menang! +{Config.Round.WinnerReward} koin (skor {round.winningScore})`
+			return `You won! +{Config.Round.WinnerReward} coins (score {round.winningScore})`
 		end
 		local shown = table.concat(names, ", ", 1, math.min(#names, MAX_NAMES))
 		if #names > MAX_NAMES then
-			shown ..= ` dan {#names - MAX_NAMES} lainnya`
+			shown ..= ` and {#names - MAX_NAMES} more`
 		end
-		return `Pemenang: {shown} (skor {round.winningScore})`
+		return `Winner: {shown} (score {round.winningScore})`
 	end
 	return nil -- status belum sampai dari server
 end

@@ -108,11 +108,12 @@ end
 local function makeCoin(position: Vector3)
 	local coinPart = Instance.new("Part")
 	coinPart.Name = "Koin"
-	coinPart.Size = Vector3.new(2, 2, 2)
+	coinPart.Shape = Enum.PartType.Cylinder
+	coinPart.Size = Vector3.new(0.6, 3, 3) -- sumbu silinder = X
 	coinPart.Color = Color3.fromRGB(255, 200, 0)
 	coinPart.Anchored = true -- tidak jatuh kena gravitasi
 	coinPart.CanCollide = false -- bisa ditembus, tapi Touched tetap jalan
-	coinPart.Position = position
+	coinPart.CFrame = CFrame.new(position) * CFrame.Angles(0, math.rad(90), 0) -- sisi datar menghadap spawn
 	coinPart:AddTag(COIN_TAG)
 	coinPart.Parent = workspace
 end

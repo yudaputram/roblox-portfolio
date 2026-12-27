@@ -2,10 +2,39 @@
 -- bukan perbedaan diam-diam antara salinan server dan client.
 local Config = {
 	-- Harga hanya dibaca server saat transaksi; client memakainya untuk tampilan.
+	-- Kunci (SpeedBoots, ...) tersimpan di DataStore pemain, jadi jangan diganti.
 	Items = table.freeze({
-		SpeedBoots = table.freeze({ Name = "Sepatu Kilat", Price = 5, Order = 1 }),
-		JumpCoil = table.freeze({ Name = "Pegas Lompat", Price = 15, Order = 2 }),
-		GoldCrown = table.freeze({ Name = "Mahkota Emas", Price = 50, Order = 3 }),
+		SpeedBoots = table.freeze({
+			Name = "Speed Boots",
+			Perk = "Run 50% faster",
+			Price = 5,
+			Order = 1,
+			Mesh = "SpeedBoot", -- nama aset di src/assets
+			Attachments = table.freeze({ "LeftFootAttachment", "RightFootAttachment" }), -- satu mesh per titik badan
+			DisplayTurn = 35, -- derajat, arah hadap di meja kios dan di pratinjau
+			Humanoid = table.freeze({ WalkSpeed = 24 }), -- bawaan Roblox 16
+		}),
+		JumpCoil = table.freeze({
+			Name = "Jump Coil",
+			Perk = "Jump twice as high",
+			Price = 15,
+			Order = 2,
+			Mesh = "JumpCoil",
+			Attachments = table.freeze({ "BodyBackAttachment" }),
+			DisplayTurn = 150,
+			-- Tinggi lompatan sebanding dengan kuadrat JumpPower: (71 / 50)^2 = 2,02.
+			Humanoid = table.freeze({ UseJumpPower = true, JumpPower = 71 }),
+		}),
+		GoldCrown = table.freeze({
+			Name = "Gold Crown",
+			Perk = "Cosmetic only",
+			Price = 50,
+			Order = 3,
+			Mesh = "GoldCrown",
+			Attachments = table.freeze({ "HatAttachment" }),
+			DisplayTurn = 0,
+			Humanoid = table.freeze({}),
+		}),
 	}),
 
 	Coin = table.freeze({

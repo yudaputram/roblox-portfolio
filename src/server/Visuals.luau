@@ -1,5 +1,5 @@
 -- Tampilan buatan Blender (tools/blender/aset.py). Data di ServerStorage.Assets dijadikan mesh saat
--- server mulai, tanpa unggahan. Aturan pertarungan tidak pernah membaca mesh ini.
+-- server mulai, tanpa unggahan. Aturan pertarungan dan toko tidak pernah membaca mesh ini.
 local AssetService = game:GetService("AssetService")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -72,9 +72,11 @@ function Visuals.attach(name: string, base: BasePart)
 	part.CanTouch = false
 	part.CanQuery = false
 	part.Massless = true
-	local weld = Instance.new("WeldConstraint")
+	-- Bukan WeldConstraint: jaraknya baru dicatat saat masuk dunia, sesudah AddAccessory memindah base.
+	local weld = Instance.new("Weld")
 	weld.Part0 = base
 	weld.Part1 = part
+	weld.C0 = base.CFrame:ToObjectSpace(part.CFrame)
 	weld.Parent = part
 	part.Parent = base
 	base.Transparency = 1

@@ -1,0 +1,9 @@
+{
+  "name": "roblox-portfolio-tests",
+  "tree": {
+    "$path": "default.project.json",
+    "ServerStorage": {
+      "Tests": { "$path": "tests" }
+    }
+  }
+}

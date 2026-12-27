@@ -1,7 +1,7 @@
-"""Aset low-poly untuk demo pertarungan: pedang, boneka latihan, dan arena.
+"""Aset low-poly untuk demo pertarungan dan toko: pedang, boneka latihan, arena, item toko, dan kios.
 
-Pakai: blender -b --factory-startup -P tools/blender/aset.py -- <folder hasil> [render <pedang|boneka|arena>]
-Tanpa "render": tulis combat.glb ke folder hasil dan data mesh yang dibaca game ke src/assets.
+Pakai: blender -b --factory-startup -P tools/blender/aset.py -- <folder hasil> [render <pedang|boneka|arena|toko>]
+Tanpa "render": tulis aset.glb ke folder hasil dan data mesh yang dibaca game ke src/assets.
 
 Koordinat ditulis dalam sumbu Roblox (stud, Y atas, depan = -Z). Titik nol setiap aset sama dengan
 titik nol part logikanya di src/server, jadi mesh dipasang tanpa geseran.
@@ -26,6 +26,7 @@ KAYU, KAYU_TUA, KULIT = (0.56, 0.38, 0.22), (0.36, 0.23, 0.14), (0.30, 0.17, 0.1
 KARUNG, TALI, JERAMI = (0.80, 0.65, 0.40), (0.62, 0.46, 0.26), (0.93, 0.79, 0.42)
 MERAH, MERAH_TUA, PUTIH, GELAP = (0.74, 0.18, 0.15), (0.50, 0.10, 0.10), (0.94, 0.92, 0.86), (0.14, 0.11, 0.10)
 BATU, BATU_TUA = (0.60, 0.60, 0.62), (0.36, 0.36, 0.40)
+EMAS_TERANG, BIRU, BIRU_TUA = (0.98, 0.82, 0.38), (0.22, 0.52, 0.80), (0.13, 0.30, 0.52)
 
 
 class Bentuk:
@@ -232,6 +233,109 @@ def tong():
     return b
 
 
+def sepatu():
+    """Titik nol = LeftFootAttachment: telapak kaki, ujung kaki ke arah -Z. Kiri dan kanan sama."""
+    b = Bentuk()
+    b.balok((1.06, 0.2, 1.5), (0, 0.0, -0.16), PUTIH, serong=0.08)
+    b.balok((1.0, 0.5, 1.4), (0, 0.32, -0.16), MERAH, serong=0.16)
+    b.balok((0.98, 0.22, 0.5), (0, 0.2, -0.66), PUTIH, serong=0.08)
+    b.cincin([(0.45, 0.5, 0.52), (1.15, 0.52, 0.54), (1.3, 0.6, 0.62), (1.42, 0.52, 0.54)], MERAH_TUA,
+             letak((0, 0, 0.02)), 10)
+    for i in range(3):  # tali di punggung kaki
+        b.balok((0.62, 0.07, 0.12), (0, 0.6 + 0.02 * i, -0.62 + 0.18 * i), EMAS_TERANG, serong=0.02)
+    for s in (1, -1):  # sayap: tiga bulu, makin ke atas makin panjang
+        for i in range(3):
+            b.balok((0.09, 0.2, 0.62 + 0.2 * i), (s * 0.62, 0.62 + 0.21 * i, 0.38 + 0.1 * i),
+                    EMAS_TERANG if i % 2 == 0 else EMAS, (22 + 8 * i, s * 12, 0), 0.04)
+    return b
+
+
+def pegas():
+    """Titik nol = BodyBackAttachment: permukaan punggung, +Z menjauhi badan."""
+    b = Bentuk()
+    poros = letak((0, 0, 0.72))
+    b.balok((1.0, 1.7, 0.16), (0, 0, 0.1), KULIT, serong=0.06)
+    for s in (1, -1):
+        b.balok((0.2, 1.9, 0.12), (s * 0.34, 0, 0.18), TALI, serong=0.03)
+    for y in (-0.95, 0.95):
+        b.cincin([(y - 0.1, 0.56, 0.56), (y + 0.1, 0.56, 0.56)], BIRU_TUA, poros, 12)
+        gelang(b, y, 0.54, 0.54, 0.06, BAJA_TERANG, poros, 12)
+    # Tabung bersisi 6 yang mengikuti heliks.
+    ruas, sisi, jari, tebal = 12, 6, 0.4, 0.085
+    n = int(4.5 * ruas)
+    titik, muka, warna = [], [], []
+    for k in range(n + 1):
+        a = tau * k / ruas
+        for i in range(sisi):
+            c = tau * i / sisi
+            r = jari + tebal * cos(c)
+            titik.append((r * cos(a), -0.86 + 1.72 * k / n + tebal * sin(c), 0.72 + r * sin(a)))
+    for k in range(n):
+        for i in range(sisi):
+            j = (i + 1) % sisi
+            muka.append((k * sisi + i, k * sisi + j, (k + 1) * sisi + j, (k + 1) * sisi + i))
+            warna.append(BIRU if i < sisi // 2 else BAJA_TERANG)
+    b.tambah(titik, muka, warna)
+    return b
+
+
+def mahkota():
+    """Titik nol = HatAttachment: puncak kepala. Lingkarnya melebihi kepala supaya muat di atas rambut."""
+    b = Bentuk()
+    sisi, luar, dalam = 16, 0.78, 0.66
+    titik, muka, warna = [], [], []
+    for i in range(sisi):
+        a = tau * i / sisi
+        tinggi = 0.72 if i % 2 == 0 else 0.32
+        for y, r in ((-0.2, luar), (tinggi, luar + 0.1), (-0.2, dalam), (tinggi, dalam + 0.1)):
+            titik.append((r * cos(a), y, r * sin(a)))
+    for i in range(sisi):
+        p, q = i * 4, (i + 1) % sisi * 4
+        muka += [(p, q, q + 1, p + 1), (p + 2, p + 3, q + 3, q + 2), (p + 1, q + 1, q + 3, p + 3), (p, p + 2, q + 2, q)]
+        warna += [EMAS_TERANG if i % 2 else EMAS, EMAS, EMAS_TERANG, EMAS]
+    b.tambah(titik, muka, warna)
+    gelang(b, -0.14, luar, luar, 0.07, EMAS_TERANG, sisi=16)
+    for i in range(0, sisi, 2):  # bola emas di tiap ujung, permata di bawahnya
+        a = tau * i / sisi
+        b.cincin([(-0.09, 0, 0), (0, 0.09, 0.09), (0.09, 0, 0)], EMAS_TERANG,
+                 letak(((luar + 0.05) * cos(a), 0.78, (luar + 0.05) * sin(a))), 6)
+        b.cincin([(-0.12, 0, 0), (0, 0.1, 0.1), (0.12, 0, 0)], MERAH if i % 4 == 0 else BIRU,
+                 letak(((luar + 0.04) * cos(a), 0.14, (luar + 0.04) * sin(a))), 6)
+    return b
+
+
+def kios():
+    """Muka kios ke arah -Z. Permukaan meja di y = 3.2, tempat ShopDisplay menaruh contoh item."""
+    b = Bentuk()
+    acak = random.Random(3)
+    b.balok((10, 0.3, 5), (0, 0.15, 0), KAYU_TUA)
+    for i in range(9):  # papan depan meja
+        b.balok((1.0, 2.5, 0.2), (-4.2 + 1.05 * i, 1.55, -1.7), KAYU if i % 2 else (0.62, 0.43, 0.26), serong=0.04)
+    b.balok((9.8, 0.3, 1.9), (0, 3.05, -1.2), KAYU_TUA, serong=0.08)
+    for x in (-4.7, 4.7):
+        for z, tinggi in ((-2.1, 7.0), (2.1, 8.0)):
+            b.balok((0.42, tinggi, 0.42), (x, tinggi / 2, z), KAYU_TUA)
+    b.balok((9.4, 6.4, 0.2), (0, 3.4, 2.1), KAYU)
+    for y in (4.5, 6.0):  # rak belakang berisi barang acak
+        b.balok((8.8, 0.18, 0.9), (0, y, 1.6), KAYU_TUA, serong=0.03)
+        for i in range(7):
+            x, warna = -3.7 + 1.23 * i, acak.choice((MERAH, BIRU, EMAS, KULIT, BIRU_TUA))
+            if acak.random() < 0.5:
+                b.balok((0.7, 0.6, 0.55), (x, y + 0.39, 1.6), warna, (0, acak.uniform(-12, 12), 0))
+            else:
+                b.cincin([(0, 0.24, 0.24), (0.42, 0.3, 0.3), (0.6, 0.12, 0.12), (0.8, 0.15, 0.15)], warna,
+                         letak((x, y + 0.09, 1.6)), 8)
+    for i in range(10):  # tenda bergaris, miring turun ke depan
+        x, warna = -5.0 + 1.11 * i, MERAH if i % 2 == 0 else PUTIH
+        b.balok((1.11, 0.16, 6.0), (x, 7.6, -0.4), warna, (-13, 0, 0), 0.02)
+        b.cincin([(-0.7, 0, 0), (0, 0.55, 0.07)], warna, letak((x, 6.93, -3.3)), 8)
+    b.balok((3.6, 0.3, 0.3), (0, 7.7, -2.2), KAYU_TUA)
+    for r, z, warna in ((1.25, -2.45, EMAS), (1.0, -2.62, EMAS_TERANG)):  # papan nama berbentuk koin
+        b.cincin([(0, r, r), (0.2, r, r)], warna, letak((0, 8.6, z), (-90, 0, 0)), 20)
+    b.balok((0.8, 0.8, 0.12), (0, 8.6, -2.85), EMAS, (0, 0, 45), 0.04)
+    return b
+
+
 ASET = {
     "Sword": pedang,
     "DummyBody": lambda: badan(KARUNG, TALI, False),
@@ -243,6 +347,10 @@ ASET = {
     "ArenaFence": pagar,
     "ArenaBanner": panji,
     "ArenaBarrel": tong,
+    "SpeedBoot": sepatu,
+    "JumpCoil": pegas,
+    "GoldCrown": mahkota,
+    "ShopKiosk": kios,
 }
 
 
@@ -301,7 +409,7 @@ def ekspor():
             json.dump(data, f, separators=(",", ":"))
         print("UKUR", nama, len(data["Triangles"]), "segitiga")
         objek(nama, buat(), mat)
-    bpy.ops.export_scene.gltf(filepath=os.path.join(HASIL, "combat.glb"), export_format="GLB", export_yup=True,
+    bpy.ops.export_scene.gltf(filepath=os.path.join(HASIL, "aset.glb"), export_format="GLB", export_yup=True,
                               export_vertex_color="ACTIVE", export_all_vertex_colors=True)
 
 
@@ -338,6 +446,13 @@ def render(nama):
         boneka(3, 0, False)
         boneka(-3, 0, True)
         kamera((0, 5.5, -17), (0, 3, 0))
+    elif nama == "toko":
+        taruh("ShopKiosk", letak((0, 0, 3)))
+        for s in (1, -1):
+            taruh("SpeedBoot", letak((-3 + s * 0.6, 3.3, 1.8), (0, 25, 0)))
+        taruh("JumpCoil", letak((0, 4.3, 1.8), (0, 150, 0)))
+        taruh("GoldCrown", letak((3, 3.45, 1.8)))
+        kamera((3, 7, -15), (0.8, 4.2, 2))
     else:
         taruh("ArenaFloor", letak())
         for i in range(20):

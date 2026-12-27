@@ -8,10 +8,12 @@ local Arena = require(script.Arena)
 local CoinPickup = require(script.CoinPickup)
 local Combat = require(script.Combat)
 local Dummies = require(script.Dummies)
+local Equipment = require(script.Equipment)
 local Monetization = require(script.Monetization)
 local PlayerData = require(script.PlayerData)
 local Rounds = require(script.Rounds)
 local Shop = require(script.Shop)
+local ShopDisplay = require(script.ShopDisplay)
 local StatsMirror = require(script.StatsMirror)
 local Store = require(script.Store)
 local Visuals = require(script.Visuals)
@@ -38,7 +40,10 @@ remotes.Parent = ReplicatedStorage
 
 local playerData = PlayerData.new({
 	store = Store.datastore("PlayerData"),
-	onChanged = StatsMirror.sync,
+	onChanged = function(player: Player, data)
+		StatsMirror.sync(player, data)
+		Equipment.apply(player, data.Inventory)
+	end,
 	-- Dibaca client (UI Hari 5) untuk memberi tahu kalau progres tidak disimpan.
 	onStatus = function(player: Player, status: string)
 		player:SetAttribute("DataStatus", status)
@@ -61,14 +66,16 @@ local rounds = Rounds.new(playerData, roundState)
 roundState.Parent = ReplicatedStorage
 
 local shop = Shop.new(playerData)
+local equipment = Equipment.new(playerData)
 local coinPickup = CoinPickup.new(playerData, function(player: Player)
 	return monetization:coinMultiplier(player)
 end, function(player: Player)
 	rounds:onCollected(player)
 end)
 
-Visuals.load() -- sebelum pedang dan boneka pertama dibuat
+Visuals.load() -- sebelum pedang, boneka, dan item toko pertama dibuat
 Arena.build()
+ShopDisplay.build()
 
 local combat = Combat.new(playerData, function(...)
 	combatFx:FireAllClients(...)
@@ -87,6 +94,7 @@ end)
 local function onPlayerAdded(player: Player)
 	task.spawn(monetization.checkPass, monetization, player)
 	combat:addPlayer(player)
+	equipment:addPlayer(player)
 	playerData:load(player)
 end
 
@@ -103,5 +111,6 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	monetization:removePlayer(player)
 	rounds:removePlayer(player)
 	combat:removePlayer(player)
+	equipment:removePlayer(player)
 	playerData:unload(player)
 end)

@@ -28,7 +28,7 @@ local THEME = {
 	text = Color3.fromHex("FFFFFF"),
 	textMuted = Color3.fromHex("C5CCD8"),
 	textDisabled = Color3.fromHex("AEB6C4"),
-	gold = Color3.fromHex("F2C14E"), -- aksen: hanya untuk jumlah koin dan tombol Beli
+	gold = Color3.fromHex("F2C14E"), -- aksen: hanya untuk jumlah koin dan tombol Buy
 	owned = Color3.fromHex("7FD49B"),
 	warning = Color3.fromHex("FFB86B"),
 	font = "rbxasset://fonts/families/BuilderSans.json", -- font UI Roblox sendiri
@@ -36,12 +36,13 @@ local THEME = {
 	textBody = 18,
 	textMeta = 15,
 	target = 44, -- tinggi minimum target sentuh
+	preview = 64,
 }
 
 local NOTICES = {
-	Offline = "Mode offline: progres tidak disimpan.",
-	Locked = "Data dipakai server lain: progres sesi ini tidak disimpan.",
-	Error = "Data gagal dimuat: progres sesi ini tidak disimpan.",
+	Offline = "Offline mode: progress is not saved.",
+	Locked = "Your data is in use on another server. This session is not saved.",
+	Error = "Your data could not be loaded. This session is not saved.",
 }
 
 local ShopView = {}
@@ -50,35 +51,35 @@ ShopView.__index = ShopView
 function ShopView.rowState(itemId: string, state: State): (string, RowKind)
 	local price = Config.Items[itemId].Price
 	if state.failed then
-		return "Tidak tersedia", "disabled"
+		return "Unavailable", "disabled"
 	elseif not state.loaded then
-		return "Memuat...", "disabled"
+		return "Loading...", "disabled"
 	elseif state.owned[itemId] then
-		return "Dimiliki", "owned"
+		return "Owned", "owned"
 	elseif state.pending[itemId] then
-		return "Memproses...", "disabled"
+		return "Buying...", "disabled"
 	elseif state.coins < price then
-		return `Kurang {price - state.coins} koin`, "disabled"
+		return `Need {price - state.coins} more`, "disabled"
 	end
-	return "Beli", "buy"
+	return "Buy", "buy"
 end
 
 function ShopView.noticeText(state: State): string?
 	if state.failed then
-		return "Data tidak termuat. Coba masuk ulang."
+		return "Your data did not load. Try rejoining."
 	elseif state.status == nil or state.status == "Ok" then
 		return nil
 	end
-	return NOTICES[state.status] or "Progres sesi ini tidak disimpan."
+	return NOTICES[state.status] or "This session is not saved."
 end
 
 local function coinsText(state: State): string
 	if state.failed then
-		return "Koin: -"
+		return "Coins: -"
 	elseif not state.loaded then
-		return "Memuat..."
+		return "Loading..."
 	end
-	return `{state.coins} koin`
+	return if state.coins == 1 then "1 coin" else `{state.coins} coins`
 end
 
 local function make(className: string, props: { [string]: any }, children: { Instance }?): any
@@ -183,6 +184,7 @@ export type Handlers = {
 function ShopView.new(parent: Instance, handlers: Handlers)
 	local self = setmetatable({}, ShopView)
 	self._actions = {} :: { [string]: TextButton }
+	self._previews = {} :: { [string]: ViewportFrame }
 
 	local hudCoins = label("Coins", THEME.textBody, true, THEME.gold, 1)
 	local shopButton = button("ShopButton", 2, 88)
@@ -216,10 +218,10 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 	})
 
 	local title = label("Title", THEME.textTitle, true, THEME.text, 1)
-	title.Text = "Toko"
+	title.Text = "Shop"
 	local panelCoins = label("Coins", THEME.textBody, true, THEME.gold, 2)
 	local closeButton = button("CloseButton", 3, 88)
-	closeButton.Text = "Tutup"
+	closeButton.Text = "Close"
 	local rows = make("ScrollingFrame", {
 		Name = "List",
 		LayoutOrder = 3,
@@ -255,8 +257,8 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 		SelectionBehaviorRight = Enum.SelectionBehavior.Stop,
 	}, {
 		make("UICorner", { CornerRadius = UDim.new(0, 8) }),
-		-- 300 cukup untuk 3 baris + notice dua baris; layar lebih pendek memakai skala 0.9 dan daftar di-scroll.
-		make("UISizeConstraint", { MaxSize = Vector2.new(420, 300) }),
+		-- 364 cukup untuk 3 baris + notice satu baris; layar lebih pendek memakai skala 0.9 dan daftar di-scroll.
+		make("UISizeConstraint", { MaxSize = Vector2.new(460, 364) }),
 		padding(12, 12),
 		list(Enum.FillDirection.Vertical, 8),
 		make("Frame", {
@@ -274,7 +276,7 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 		rows,
 		message,
 	})
-	make("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = title }) -- dorong Tutup ke kanan
+	make("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = title }) -- dorong Close ke kanan
 
 	local ids = {}
 	for itemId in Config.Items do
@@ -288,10 +290,20 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 		local name = paragraph("ItemName", THEME.text, 1)
 		name.TextSize = THEME.textBody
 		name.FontFace = Font.new(THEME.font, Enum.FontWeight.Bold)
-		local price = label("Price", THEME.textMeta, false, THEME.textMuted, 2)
+		local perk = paragraph("Perk", THEME.textMuted, 2)
+		local price = label("Price", THEME.textMeta, true, THEME.text, 3)
 		name.Text = item.Name
-		price.Text = `{item.Price} koin`
-		local action = button("Action", 2, 120)
+		perk.Text = item.Perk
+		price.Text = `{item.Price} coins`
+		local action = button("Action", 3, 100)
+		local preview = make("ViewportFrame", {
+			Name = "Preview",
+			LayoutOrder = 1,
+			Size = UDim2.fromOffset(THEME.preview, THEME.preview),
+			BackgroundColor3 = THEME.control,
+			Ambient = Color3.fromRGB(150, 150, 150),
+			LightDirection = Vector3.new(1, -1.5, 1),
+		}, { make("UICorner", { CornerRadius = UDim.new(0, 6) }) })
 		make("Frame", {
 			Name = itemId,
 			LayoutOrder = item.Order,
@@ -301,9 +313,10 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 			Parent = rows,
 		}, {
 			list(Enum.FillDirection.Horizontal, 12),
+			preview,
 			make("Frame", {
 				Name = "Info",
-				LayoutOrder = 1,
+				LayoutOrder = 2,
 				Size = UDim2.new(),
 				AutomaticSize = Enum.AutomaticSize.Y,
 				BackgroundTransparency = 1,
@@ -311,6 +324,7 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 				list(Enum.FillDirection.Vertical, 2),
 				make("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }),
 				name,
+				perk,
 				price,
 			}),
 			action,
@@ -319,6 +333,7 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 			handlers.onBuy(itemId)
 		end)
 		self._actions[itemId] = action
+		self._previews[itemId] = preview
 	end
 	self._ids = ids
 
@@ -351,7 +366,7 @@ function ShopView:render(state: State)
 	self.panel.Visible = state.open
 	self._hudCoins.Text = coinsText(state)
 	self._panelCoins.Text = coinsText(state)
-	self._shopButton.Text = if state.keyHint then "Toko (B)" else "Toko"
+	self._shopButton.Text = if state.keyHint then "Shop (B)" else "Shop"
 	self._hudNotice.Text = notice or ""
 	self._hudNotice.Visible = notice ~= nil
 	self._hudRound.Text = state.round or ""
@@ -366,7 +381,20 @@ function ShopView:render(state: State)
 	end
 end
 
--- Target fokus gamepad: tombol Beli pertama menurut urutan toko, atau Tutup.
+-- model: salinan milik UI, dilihat dari depan (-Z) sedikit dari atas.
+function ShopView:setPreview(itemId: string, model: Model)
+	local preview = self._previews[itemId]
+	local center, size = model:GetBoundingBox()
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = 30
+	local distance = size.Magnitude / 2 / math.sin(math.rad(camera.FieldOfView / 2))
+	camera.CFrame = CFrame.lookAt(center.Position + Vector3.new(0, 0.35, -1).Unit * distance, center.Position)
+	camera.Parent = preview
+	preview.CurrentCamera = camera
+	model.Parent = preview
+end
+
+-- Target fokus gamepad: tombol Buy pertama menurut urutan toko, atau Close.
 function ShopView:focusTarget(): GuiObject
 	for _, itemId in self._ids do
 		if self._actions[itemId].Selectable then
