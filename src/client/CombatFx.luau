@@ -21,15 +21,18 @@ local COLOR_HIT = Color3.fromHex("FFFFFF")
 local COLOR_HEAVY = Color3.fromHex("F2C14E")
 local COLOR_BLOCKED = Color3.fromHex("8FD3FF")
 
+local CombatFx = {}
+
 -- Transform sendi: lengan lurus ke bawah saat identitas. pitch 90 = ke depan, 180 = ke atas;
 -- yaw positif = ke kiri pemain.
-local function pose(pitch: number, yaw: number, twist: number, lean: number): Pose
+function CombatFx.pose(pitch: number, yaw: number, twist: number, lean: number): Pose
 	return {
 		RightShoulder = CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(pitch), 0, 0),
 		Waist = CFrame.Angles(math.rad(lean), math.rad(twist), 0),
 	}
 end
 
+local pose = CombatFx.pose
 local SWINGS = {
 	{ from = pose(95, -80, -35, 0), to = pose(80, 65, 35, 0) }, -- tebas mendatar dari kanan
 	{ from = pose(80, 70, 40, 0), to = pose(100, -75, -35, 0) }, -- balik dari kiri
@@ -37,14 +40,12 @@ local SWINGS = {
 }
 local BLOCK_POSE = pose(75, 55, 20, 0)
 
-local CombatFx = {}
-
 local swings: { [Model]: Swing } = {}
 
-local function setJoints(model: Model, target: Pose, alpha: number)
+function CombatFx.setJoints(model: Model, target: { [string]: CFrame }, alpha: number)
 	-- Tanpa Animator tidak ada yang mengembalikan Transform, jadi titik awalnya identitas.
 	local animated = model:FindFirstChildWhichIsA("Animator", true) ~= nil
-	for name, cframe in target :: { [string]: CFrame } do
+	for name, cframe in target do
 		local joint = model:FindFirstChild(name, true) :: any
 		if joint and (joint:IsA("AnimationConstraint") or joint:IsA("Motor6D")) then
 			local base = if animated then joint.Transform else CFrame.identity
@@ -54,12 +55,14 @@ local function setJoints(model: Model, target: Pose, alpha: number)
 	end
 end
 
-local function setTrail(model: Model, enabled: boolean)
+function CombatFx.setTrail(model: Model, enabled: boolean)
 	local trail = model:FindFirstChild("SwingTrail", true)
 	if trail and trail:IsA("Trail") then
 		trail.Enabled = enabled
 	end
 end
+
+local setJoints, setTrail = CombatFx.setJoints, CombatFx.setTrail
 
 local function stepSwing(model: Model, swing: Swing, now: number): boolean
 	local t = now - swing.startedAt
@@ -98,7 +101,7 @@ local function update()
 	end
 end
 
-local function flash(model: Model, color: Color3)
+function CombatFx.flash(model: Model, color: Color3)
 	local highlight = Instance.new("Highlight")
 	highlight.FillColor = color
 	highlight.FillTransparency = 0.35
@@ -159,10 +162,10 @@ local function onEvent(kind: string, model: Model?, ...: any)
 		local dealt: number?, heavy: boolean? = ...
 		task.wait(RAISE) -- penanda muncul saat bilah lewat, bukan saat baru diangkat
 		if kind == "Blocked" then
-			flash(model, COLOR_BLOCKED)
+			CombatFx.flash(model, COLOR_BLOCKED)
 			marker(model, "BLOCK", COLOR_BLOCKED, 34)
 		else
-			flash(model, if heavy then COLOR_HEAVY else COLOR_HIT)
+			CombatFx.flash(model, if heavy then COLOR_HEAVY else COLOR_HIT)
 			marker(
 				model,
 				tostring(math.round(dealt :: number)),

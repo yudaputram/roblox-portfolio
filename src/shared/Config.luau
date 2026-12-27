@@ -70,9 +70,10 @@ local Config = {
 		-- Satu entri per langkah combo. Knockback dan Lift dalam stud per detik. Dua langkah
 		-- pertama mendorong pelan supaya target masih dalam Range untuk langkah berikutnya.
 		Combo = table.freeze({
-			table.freeze({ Damage = 25, Knockback = 8, Lift = 0 }),
-			table.freeze({ Damage = 25, Knockback = 8, Lift = 0 }),
-			table.freeze({ Damage = 40, Knockback = 42, Lift = 16 }),
+			-- Stance hanya berlaku untuk boss: keseimbangan yang hilang per pukulan.
+			table.freeze({ Damage = 25, Knockback = 8, Lift = 0, Stance = 10 }),
+			table.freeze({ Damage = 25, Knockback = 8, Lift = 0, Stance = 10 }),
+			table.freeze({ Damage = 40, Knockback = 42, Lift = 16, Stance = 20 }),
 		}),
 		Cooldown = 0.6, -- detik antar ayunan, per pemain
 		-- Detik sejak ayunan terakhir. Lewat dari ini combo kembali ke langkah 1. Harus lebih
@@ -107,6 +108,66 @@ local Config = {
 		-- jujur (cooldown 0,6 detik).
 		RequestBurst = 10,
 		RequestsPerSecond = 5,
+	}),
+
+	Boss = table.freeze({
+		Name = "The Bellwarden",
+		Position = Vector3.new(0, 4.5, -95), -- titik tengah arena boss
+		ArenaRadius = 28, -- pemain di luar ini diabaikan boss
+		Leash = 12, -- boss tidak berjalan lebih jauh dari ini, supaya cutscene selalu punya ruang
+		MaxHealth = 600,
+		WalkSpeed = 9,
+		Stance = 100, -- habis = boss lemah
+		BlockedStance = 20, -- hilang setiap kali serangannya ditangkis
+		WeakSeconds = 6,
+		ExecuteRange = 12, -- stud antar HumanoidRootPart, diukur di server
+		StandDistance = 9, -- jarak pemain dari boss selama cutscene
+		-- Detik sejak EXECUTE diterima. Server yang menghitung; client hanya menggambar.
+		BlowAt = 5.6,
+		CutsceneSeconds = 8,
+		DefeatedSeconds = 12, -- sebelum boss bangkit lagi
+		Reward = 25, -- koin, sekali per EXECUTE yang selesai
+		-- Lewat dari ini tanpa bisa mendekat, boss memakai Slam yang jangkauannya paling jauh.
+		ChaseSeconds = 2.5,
+		Sequence = table.freeze({ "Sweep", "Slam", "Sweep", "Toll" }),
+		-- Reach: jarak boss mulai menyerang. Radius dan Angle: daerah yang kena. Windup: lama tanda
+		-- terlihat sebelum serangan tiba.
+		Attacks = table.freeze({
+			Sweep = table.freeze({
+				Windup = 0.8,
+				Recover = 1,
+				Reach = 7,
+				Radius = 11,
+				Angle = 140,
+				Damage = 20,
+				Knockback = 22,
+				Lift = 0,
+			}),
+			-- Daerahnya di tempat target berdiri saat tanda muncul, bukan di sekitar boss.
+			Slam = table.freeze({
+				Windup = 1.1,
+				Recover = 1.4,
+				Reach = 24,
+				Radius = 8,
+				Damage = 30,
+				Knockback = 26,
+				Lift = 10,
+				Unblockable = true,
+			}),
+			Toll = table.freeze({
+				Windup = 1.5,
+				Recover = 1.4,
+				Reach = 13,
+				Radius = 15,
+				Damage = 25,
+				Knockback = 26,
+				Lift = 8,
+				Unblockable = true,
+			}),
+		}),
+		-- Batas request EXECUTE, dan terpisah untuk skip, per pemain.
+		RequestBurst = 5,
+		RequestsPerSecond = 2,
 	}),
 
 	-- ID dibuat di Creator Dashboard setelah place dipublish. 0 = belum ada.

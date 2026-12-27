@@ -9,7 +9,11 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local BossFx = require(script.BossFx)
+local BossHud = require(script.BossHud)
 local CombatFx = require(script.CombatFx)
+local Cutscene = require(script.Cutscene)
+local LockOn = require(script.LockOn)
 local RoundStatus = require(script.RoundStatus)
 local ShopView = require(script.ShopView)
 local Sword = require(script.Sword)
@@ -98,7 +102,14 @@ view = ShopView.new(player:WaitForChild("PlayerGui"), { onToggle = toggle, onBuy
 render()
 
 CombatFx.start(remotes:WaitForChild("CombatFx") :: UnreliableRemoteEvent)
+LockOn.start(player)
 Sword.start(player, remotes:WaitForChild("Attack") :: RemoteEvent, remotes:WaitForChild("Block") :: RemoteEvent)
+task.spawn(function()
+	local boss = workspace:WaitForChild(Config.Boss.Name) :: Model
+	BossFx.start(boss)
+	BossHud.start(player, boss, remotes:WaitForChild("Execute") :: RemoteEvent)
+	Cutscene.start(player, boss, remotes:WaitForChild("SkipCutscene") :: RemoteEvent)
+end)
 
 -- Status ronde dibaca dari atribut yang ditulis server. Dicek ulang 5x per detik untuk
 -- hitung mundur; render hanya kalau teksnya berubah.

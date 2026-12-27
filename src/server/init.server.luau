@@ -3,8 +3,10 @@
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Arena = require(script.Arena)
+local Boss = require(script.Boss)
 local CoinPickup = require(script.CoinPickup)
 local Combat = require(script.Combat)
 local Dummies = require(script.Dummies)
@@ -32,6 +34,8 @@ local buyItem = makeRemote(remotes, "BuyItem") -- client -> server: (itemId: str
 local buyResult = makeRemote(remotes, "BuyResult") -- server -> satu client: (itemId, "Ok" | "NotEnoughCoins" | "AlreadyOwned")
 local attack = makeRemote(remotes, "Attack") -- client -> server: (target: Model?), tanpa balasan
 local block = makeRemote(remotes, "Block") -- client -> server: (held: boolean), tanpa balasan
+local execute = makeRemote(remotes, "Execute") -- client -> server: tanpa argumen, tanpa balasan
+local skipCutscene = makeRemote(remotes, "SkipCutscene") -- client -> server: tanpa argumen, tanpa balasan
 -- server -> semua client: hanya tampilan, jadi boleh hilang di jaringan. Bentuknya di CombatFx.luau.
 local combatFx = Instance.new("UnreliableRemoteEvent")
 combatFx.Name = "CombatFx"
@@ -81,11 +85,16 @@ local combat = Combat.new(playerData, function(...)
 	combatFx:FireAllClients(...)
 end)
 
+local bossModel = Boss.makeModel()
+bossModel.Parent = Workspace
+local boss = Boss.new(combat, playerData, bossModel)
+
 shop:connect(buyItem, buyResult)
 coinPickup:start()
 rounds:start()
 combat:start(attack, block)
 Dummies.start(combat)
+boss:start(execute, skipCutscene)
 playerData:startAutosave()
 game:BindToClose(function()
 	playerData:closeAll()
@@ -111,6 +120,7 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	monetization:removePlayer(player)
 	rounds:removePlayer(player)
 	combat:removePlayer(player)
+	boss:removePlayer(player, os.clock())
 	equipment:removePlayer(player)
 	playerData:unload(player)
 end)

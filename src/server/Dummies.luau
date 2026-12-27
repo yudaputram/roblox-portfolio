@@ -15,7 +15,8 @@ local Dummies = {}
 
 type Spec = { Name: string, Position: Vector3, Attacks: boolean }
 
-local function makePart(name: string, size: Vector3, cframe: CFrame, parent: Instance): Part
+-- Dipakai juga oleh Boss.luau.
+function Dummies.makePart(name: string, size: Vector3, cframe: CFrame, parent: Instance): Part
 	local part = Instance.new("Part")
 	part.Name = name
 	part.Size = size
@@ -28,7 +29,7 @@ end
 
 -- Nama sendi sama dengan rig R15, jadi client memakai kode ayunan yang sama untuk pemain dan boneka.
 -- Rest memberi tahu client pose diam sendi ini, karena ayunan dihitung dari lengan lurus ke bawah.
-local function joint(name: string, part0: BasePart, part1: BasePart, pivot: CFrame, rest: CFrame?)
+function Dummies.joint(name: string, part0: BasePart, part1: BasePart, pivot: CFrame, rest: CFrame?)
 	local motor = Instance.new("Motor6D")
 	motor.Name = name
 	motor.Part0 = part0
@@ -41,6 +42,8 @@ local function joint(name: string, part0: BasePart, part1: BasePart, pivot: CFra
 	end
 	motor.Parent = part1
 end
+
+local makePart, joint = Dummies.makePart, Dummies.joint
 
 local function makeDummy(spec: Spec): (Model, Humanoid, BasePart)
 	local home = CFrame.new(spec.Position) * CFrame.Angles(0, math.pi, 0) -- menghadap titik spawn

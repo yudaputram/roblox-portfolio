@@ -16,7 +16,7 @@ local BLOCKING = "Blocking"
 local KNOCKBACK = "Knockback"
 local FLAT = Vector3.new(1, 0, 1)
 
-export type Hit = { Damage: number, Knockback: number, Lift: number }
+export type Hit = { Damage: number, Knockback: number, Lift: number, Unblockable: boolean?, Stance: number? }
 -- Bentuk payload ada di src/client/CombatFx.luau.
 export type Fx = (kind: string, model: Model, ...any) -> ()
 
@@ -33,6 +33,9 @@ function Combat.new(playerData, fx: Fx)
 	self._lastSwing = {} :: { [Player]: number }
 	self._landed = {} :: { [Player]: number } -- pukulan combo yang sudah kena berturut-turut
 	self._characterAdded = {} :: { [Player]: RBXScriptConnection }
+	-- Kunci lemah: karakter yang sudah hancur tidak tertahan di sini.
+	self._locked = setmetatable({}, { __mode = "k" }) :: { [Model]: boolean }
+	self._guards = {} :: { [Model]: (hit: Hit, now: number) -> () }
 	self._requests = RateLimit.new(Config.Combat.RequestBurst, Config.Combat.RequestsPerSecond)
 	self._blockRequests = RateLimit.new(Config.Combat.RequestBurst, Config.Combat.RequestsPerSecond)
 	return self
@@ -41,6 +44,25 @@ end
 local function heldSword(character: Model): Tool?
 	local sword = character:FindFirstChild(SWORD)
 	return if sword and sword:IsA("Tool") then sword else nil -- nil: masih di Backpack
+end
+
+function Combat.isArmed(character: Model): boolean
+	return heldSword(character) ~= nil
+end
+
+-- Terkunci = tidak bisa menyerang, menangkis, atau dilukai. Dipasang per karakter, jadi respawn
+-- selalu mulai bebas.
+function Combat:setLocked(character: Model, locked: boolean)
+	self._locked[character] = locked or nil
+	if locked then
+		character:SetAttribute(BLOCKING, nil)
+	end
+end
+
+-- Untuk boss: pukulan tidak mendorongnya dan nyawanya berhenti di 1. onHit dipanggil sesudah
+-- nyawanya berkurang.
+function Combat:setGuard(model: Model, onHit: (hit: Hit, now: number) -> ())
+	self._guards[model] = onHit
 end
 
 -- Fisika karakter pemain milik client-nya, jadi impulse dari server tidak berpengaruh. Constraint
@@ -86,15 +108,26 @@ end
 function Combat:strike(attackerRoot: BasePart, target: Model, hit: Hit, now: number): (boolean, string)
 	local humanoid = target:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local targetRoot = target:FindFirstChild("HumanoidRootPart") :: BasePart
-	if self:_blocks(target, targetRoot, attackerRoot, now) then
+	if self._locked[target] then
+		return false, "Locked"
+	end
+	if not hit.Unblockable and self:_blocks(target, targetRoot, attackerRoot, now) then
 		self.fx("Blocked", target)
 		return false, "Blocked"
 	end
 	local before = humanoid.Health
-	humanoid:TakeDamage(hit.Damage)
-	knockBack(attackerRoot, targetRoot, hit)
+	local onHit = self._guards[target]
+	if onHit then
+		humanoid:TakeDamage(math.min(hit.Damage, before - 1))
+	else
+		humanoid:TakeDamage(hit.Damage)
+		knockBack(attackerRoot, targetRoot, hit)
+	end
 	-- Selisih nyata: pelindung spawn (ForceField) membuat TakeDamage tidak mengurangi apa pun.
 	self.fx("Hit", target, before - humanoid.Health, hit.Lift > 0)
+	if onHit then
+		onHit(hit, now)
+	end
 	return true, if humanoid.Health > 0 then "Hit" else "Kill"
 end
 
@@ -110,6 +143,9 @@ function Combat:setBlock(player: Player, held: unknown): (boolean, string)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not (humanoid and humanoid.Health > 0) then
 		return false, "Dead"
+	end
+	if self._locked[character] then
+		return false, "Locked"
 	end
 	if not heldSword(character) then
 		return false, "NotEquipped"
@@ -131,6 +167,9 @@ function Combat:attack(player: Player, target: unknown, now: number): (boolean, 
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not (character and humanoid and root and root:IsA("BasePart") and humanoid.Health > 0) then
 		return false, "Dead"
+	end
+	if self._locked[character] then
+		return false, "Locked"
 	end
 	if not heldSword(character) then
 		return false, "NotEquipped"

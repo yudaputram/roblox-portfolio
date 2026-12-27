@@ -1,6 +1,6 @@
-"""Aset low-poly untuk demo pertarungan dan toko: pedang, boneka latihan, arena, item toko, dan kios.
+"""Aset low-poly untuk demo pertarungan, toko, dan boss: pedang, boneka latihan, arena, item toko, kios, dan boss.
 
-Pakai: blender -b --factory-startup -P tools/blender/aset.py -- <folder hasil> [render <pedang|boneka|arena|toko>]
+Pakai: blender -b --factory-startup -P tools/blender/aset.py -- <folder hasil> [render <pedang|boneka|arena|toko|boss>]
 Tanpa "render": tulis aset.glb ke folder hasil dan data mesh yang dibaca game ke src/assets.
 
 Koordinat ditulis dalam sumbu Roblox (stud, Y atas, depan = -Z). Titik nol setiap aset sama dengan
@@ -27,6 +27,8 @@ KARUNG, TALI, JERAMI = (0.80, 0.65, 0.40), (0.62, 0.46, 0.26), (0.93, 0.79, 0.42
 MERAH, MERAH_TUA, PUTIH, GELAP = (0.74, 0.18, 0.15), (0.50, 0.10, 0.10), (0.94, 0.92, 0.86), (0.14, 0.11, 0.10)
 BATU, BATU_TUA = (0.60, 0.60, 0.62), (0.36, 0.36, 0.40)
 EMAS_TERANG, BIRU, BIRU_TUA = (0.98, 0.82, 0.38), (0.22, 0.52, 0.80), (0.13, 0.30, 0.52)
+PERUNGGU, PERUNGGU_TUA, KARAT = (0.62, 0.42, 0.22), (0.38, 0.25, 0.15), (0.30, 0.52, 0.47)
+TEBING, TEBING_TUA = (0.40, 0.41, 0.47), (0.25, 0.26, 0.31)
 
 
 class Bentuk:
@@ -170,10 +172,10 @@ def lengan():
     return b
 
 
-def lantai():
+def lantai(radius=20, cincin=((0, 3, 6), (3, 7, 12), (7, 11.2, 18), (11.2, 15.6, 24), (15.6, 19.6, 30)),
+           celah_batu=BATU_TUA, tengah=MERAH_TUA, selingan=(0.56, 0.53, 0.50), ubin=BATU):
     b, acak = Bentuk(), random.Random(7)
-    b.cincin([(0, 20, 20), (0.03, 20, 20)], BATU_TUA, sisi=40)
-    cincin = [(0, 3, 6), (3, 7, 12), (7, 11.2, 18), (11.2, 15.6, 24), (15.6, 19.6, 30)]
+    b.cincin([(0, radius, radius), (0.03, radius, radius)], celah_batu, sisi=40)
     for k, (r0, r1, n) in enumerate(cincin):
         for i in range(n):
             a0, a1 = tau * (i + 0.5 * (k % 2)) / n, tau * (i + 1 + 0.5 * (k % 2)) / n
@@ -187,7 +189,7 @@ def lantai():
                     a2 = a + arah * (celah + susut) / max(r2, 0.6)
                     titik.append((r2 * cos(a2), y, r2 * sin(a2)))
             terang = acak.uniform(0.86, 1.08)
-            dasar = MERAH_TUA if k == 0 else (0.56, 0.53, 0.50) if (i + k) % 5 == 0 else BATU
+            dasar = tengah if k == 0 else selingan if (i + k) % 5 == 0 else ubin
             warna = tuple(min(c * terang, 1) for c in dasar)
             b.tambah(titik, [(7, 6, 5, 4), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], warna)
     return b
@@ -336,6 +338,84 @@ def kios():
     return b
 
 
+def badan_boss():
+    """Lonceng perunggu retak di atas pinggang batu. Titik nol = sendi pinggang, 2,8 stud dari lantai."""
+    b = Bentuk()
+    b.cincin([(-0.75, 1.3, 1.1), (0.1, 1.7, 1.4)], TEBING_TUA, sisi=8)
+    b.cincin([(-0.35, 2.75, 2.45), (-0.05, 2.85, 2.55), (0.35, 2.5, 2.2)], PERUNGGU_TUA, sisi=14)
+    b.cincin([(0.35, 2.5, 2.2), (1.3, 2.12, 1.86), (2.6, 1.9, 1.66), (3.5, 1.78, 1.55), (4.1, 1.3, 1.15), (4.35, 0.6, 0.6)],
+             PERUNGGU, sisi=14)
+    gelang(b, 0.95, 2.24, 1.97, 0.1, EMAS, sisi=14)
+    gelang(b, 3.0, 1.85, 1.62, 0.1, KARAT, sisi=14)
+    # Retakan di dada: potongan gelap yang menyempit ke atas.
+    for x, y, lebar, tinggi, putar in ((0.35, 1.35, 0.3, 0.8, 18), (0.12, 1.95, 0.24, 0.75, -22), (0.3, 2.5, 0.16, 0.6, 16)):
+        b.balok((lebar, tinggi, 0.3), (x, y, -1.86 + (y - 1.35) * 0.13), GELAP, (0, 0, putar), 0.03)
+    for s in (1, -1):
+        b.cincin([(-0.7, 0.55, 0.6), (-0.1, 1.05, 1.0), (0.45, 0.85, 0.85), (0.75, 0.35, 0.4)], TEBING,
+                 letak((s * 2.35, 3.75, 0), (0, 20, s * -14)), 7)
+        b.balok((0.7, 0.18, 1.5), (s * 2.4, 4.35, 0), KARAT, (0, 0, s * -20))
+    return b
+
+
+def kepala_boss():
+    b = Bentuk()
+    b.cincin([(-0.2, 0.6, 0.6), (0.2, 0.95, 0.9), (0.95, 1.05, 0.98), (1.5, 0.8, 0.78), (1.75, 0.35, 0.35)], TEBING, sisi=7, putar=pi / 14)
+    b.balok((1.9, 0.34, 0.5), (0, 1.12, -0.78), TEBING_TUA, (-12, 0, 0), 0.1)
+    b.balok((1.15, 0.42, 0.4), (0, 0.2, -0.78), TEBING_TUA, (8, 0, 0), 0.1)
+    for s in (1, -1):  # palang gantungan lonceng, terbaca sebagai tanduk
+        b.balok((0.34, 1.2, 0.4), (s * 0.95, 1.7, 0.05), PERUNGGU, (0, 0, s * -24), 0.08)
+        b.balok((0.42, 0.24, 0.5), (s * 1.2, 2.25, 0.05), EMAS, (0, 0, s * -24), 0.06)
+    return b
+
+
+def lengan_boss(palu):
+    """Tergantung ke -Y dari bahu. Lengan kanan berujung palu lonceng."""
+    b = Bentuk()
+    b.cincin([(0.35, 0.3, 0.35), (0, 0.68, 0.7), (-1.6, 0.52, 0.55), (-2.0, 0.4, 0.42)], TEBING, sisi=7)
+    b.cincin([(-1.8, 0.55, 0.58), (-2.6, 0.82, 0.8), (-3.7, 0.7, 0.7), (-3.95, 0.5, 0.5)], TEBING_TUA, sisi=7, putar=0.3)
+    gelang(b, -3.45, 0.74, 0.74, 0.12, KARAT, sisi=9)
+    if not palu:
+        b.balok((1.25, 1.15, 1.2), (0, -4.35, -0.05), TEBING, serong=0.22)
+        b.balok((1.3, 0.3, 0.5), (0, -4.65, -0.5), TEBING_TUA, serong=0.08)
+        return b
+    b.balok((0.5, 1.1, 0.5), (0, -4.1, 0), KAYU_TUA)
+    tidur = letak((0, -5.05, 0), (90, 0, 0))
+    b.cincin([(-1.75, 0.85, 0.85), (-1.55, 1.22, 1.22), (-0.6, 0.98, 0.98), (0.6, 0.98, 0.98), (1.55, 1.22, 1.22), (1.75, 0.85, 0.85)],
+             PERUNGGU, tidur, 12)
+    for y in (-0.6, 0.6):
+        gelang(b, y, 1.0, 1.0, 0.1, EMAS, tidur, 12)
+    return b
+
+
+def kaki_boss():
+    b = Bentuk()
+    b.cincin([(0.3, 0.5, 0.5), (0, 0.78, 0.78), (-1.5, 0.66, 0.7), (-2.2, 0.85, 0.85)], TEBING_TUA, sisi=7)
+    b.balok((1.65, 0.6, 2.1), (0, -2.4, -0.2), TEBING, serong=0.16)
+    gelang(b, -1.55, 0.7, 0.74, 0.1, PERUNGGU_TUA, sisi=8)
+    return b
+
+
+def lantai_boss():
+    return lantai(28, ((0, 4, 8), (4, 9, 14), (9, 14.5, 20), (14.5, 20, 26), (20, 25.4, 32), (25.4, 27.6, 40)),
+                  (0.16, 0.16, 0.20), PERUNGGU_TUA, (0.36, 0.38, 0.42), (0.44, 0.45, 0.50))
+
+
+def tiang_lonceng():
+    """Pilar retak dengan lonceng kecil di lengannya. Lengan mengarah ke -Z, ke tengah arena."""
+    b = Bentuk()
+    b.balok((2.6, 0.8, 2.6), (0, 0.4, 0), TEBING_TUA, serong=0.14)
+    for i, (y, lebar, putar) in enumerate(((1.9, 1.9, 4), (4.1, 1.75, -7), (6.3, 1.7, 5), (8.4, 1.6, -4))):
+        b.balok((lebar, 2.15, lebar), (0, y, 0), TEBING if i % 2 == 0 else (0.35, 0.36, 0.42), (0, putar, 0), 0.12)
+    b.balok((2.1, 0.5, 2.1), (0, 9.7, 0), TEBING_TUA, serong=0.12)
+    b.balok((0.35, 0.35, 3.4), (0, 8.9, -1.9), KAYU_TUA)
+    b.balok((0.1, 0.7, 0.1), (0, 8.4, -3.1), GELAP)
+    lonceng = letak((0, 6.7, -3.1))
+    b.cincin([(0, 0.95, 0.95), (0.2, 0.98, 0.98), (0.45, 0.78, 0.78), (1.0, 0.6, 0.6), (1.3, 0.35, 0.35), (1.42, 0.12, 0.12)],
+             PERUNGGU, lonceng, 10)
+    gelang(b, 0.5, 0.77, 0.77, 0.07, KARAT, lonceng)
+    return b
+
+
 ASET = {
     "Sword": pedang,
     "DummyBody": lambda: badan(KARUNG, TALI, False),
@@ -351,6 +431,13 @@ ASET = {
     "JumpCoil": pegas,
     "GoldCrown": mahkota,
     "ShopKiosk": kios,
+    "BossBody": badan_boss,
+    "BossHead": kepala_boss,
+    "BossHammerArm": lambda: lengan_boss(True),
+    "BossArm": lambda: lengan_boss(False),
+    "BossLeg": kaki_boss,
+    "BossFloor": lantai_boss,
+    "BossPillar": tiang_lonceng,
 }
 
 
@@ -453,6 +540,17 @@ def render(nama):
         taruh("JumpCoil", letak((0, 4.3, 1.8), (0, 150, 0)))
         taruh("GoldCrown", letak((3, 3.45, 1.8)))
         kamera((3, 7, -15), (0.8, 4.2, 2))
+    elif nama == "boss":
+        taruh("BossFloor", letak())
+        taruh("BossBody", letak((0, 2.8, 0)))
+        taruh("BossHead", letak((0, 7.2, 0)))
+        taruh("BossHammerArm", letak((2.9, 6.5, 0), (18, 0, 0)))
+        taruh("BossArm", letak((-2.9, 6.5, 0), (10, 0, 0)))
+        for s in (1, -1):
+            taruh("BossLeg", letak((s * 1.2, 2.7, 0)))
+        for x in (-10, 10):
+            taruh("BossPillar", letak((x, 0, 9)))
+        kamera((6, 7.5, -25), (0, 5, 0), 40)
     else:
         taruh("ArenaFloor", letak())
         for i in range(20):
