@@ -1,4 +1,4 @@
-# Kurikulum scripter Roblox (Hari 1 sampai 11)
+# Kurikulum scripter Roblox (Hari 1 sampai 12)
 
 Satu game kecil "simulator koin" yang tumbuh tiap hari. Tiap dokumen menjelaskan tujuan, konsep, alasan di balik kode, jebakan, bukti tes, dan latihan.
 
@@ -15,6 +15,7 @@ Satu game kecil "simulator koin" yang tumbuh tiap hari. Tiap dokumen menjelaskan
 | 9 | Anti-exploit dan performa | [hari-09.md](hari-09.md), [keamanan-checklist.md](keamanan-checklist.md) |
 | 10 | Koin respawn, regresi semua hari, portofolio | [hari-10.md](hari-10.md), [rekam-demo.md](rekam-demo.md) |
 | 11 | Combo 3 pukulan, tangkisan, dorongan, aset Blender | [hari-11.md](hari-11.md), [rekam-demo-combat.md](rekam-demo-combat.md) |
+| 12 | Item terpasang di karakter, kios, tes toko, DataStore asli | [hari-12.md](hari-12.md), [rekam-demo-toko.md](rekam-demo-toko.md) |
 
 ## Cara pakai
 
@@ -22,4 +23,4 @@ Satu game kecil "simulator koin" yang tumbuh tiap hari. Tiap dokumen menjelaskan
 2. Baca dokumen hari itu, lalu buka kodenya di `src/`.
 3. Kerjakan latihan di akhir dokumen sebelum membuka kunci jawaban.
 
-Gate sebelum commit: `selene src` (0 error, 0 warning) dan `stylua --check src`.
+Gate sebelum commit: `selene src tests` (0 error, 0 warning) dan `stylua --check src tests`.

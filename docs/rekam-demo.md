@@ -1,6 +1,6 @@
 # Skenario rekam video demo (sekitar 90 detik)
 
-Video khusus combat ada di [rekam-demo-combat.md](rekam-demo-combat.md). Jalan uji di bawah berasal dari Hari 10. Sejak Hari 11 boneka latihan pindah ke arena, jadi waktu adegan 4 perlu diukur ulang.
+Video khusus combat ada di [rekam-demo-combat.md](rekam-demo-combat.md). Jalan uji di bawah berasal dari Hari 10. Sejak Hari 11 boneka latihan pindah ke arena, jadi waktu adegan 4 perlu diukur ulang. Sejak Hari 12 teks UI berbahasa Inggris (misalnya "Beli" menjadi "Buy") dan item terpasang di karakter; video khusus toko ada di [rekam-demo-toko.md](rekam-demo-toko.md).
 
 Video ini untuk calon klien: menunjukkan game berjalan, lalu satu percobaan curang yang ditolak server. Semua adegan direkam di Studio, Play solo, place yang belum dipublish. Skenario ini sudah dijalankan sekali di Play dengan pencatat waktu di server; angka di bawah berasal dari jalan uji itu.
 

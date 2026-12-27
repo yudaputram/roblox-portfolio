@@ -1,18 +1,19 @@
 # Coin Simulator (Roblox, Luau, Rojo)
 
-A small coin-collecting game built over eleven days as a learning project and portfolio piece. Players pick up coins, spend them in a shop, fight with a sword (three-hit combo, block, knockback), and compete in timed rounds. The server decides every coin, purchase, hit, and round result; the client only shows state and sends requests.
+A small coin-collecting game built over twelve days as a learning project and portfolio piece. Players pick up coins, spend them in a shop, fight with a sword (three-hit combo, block, knockback), and compete in timed rounds. The server decides every coin, purchase, hit, and round result; the client only shows state and sends requests.
 
-Status: runs in Roblox Studio (Play solo, and combat with two test clients). The place has not been published, so DataStore saving and Robux purchases have never run against Roblox's live services. See [Known gaps](#known-gaps).
+Status: runs in Roblox Studio (Play solo, and combat with two test clients). Saving was tested against the real Roblox DataStore from Studio in a private experience, not with live players. Robux purchases have never run against Roblox's live services. See [Known gaps](#known-gaps).
 
 ## Features
 
 | Feature | How it works | Lesson |
 |---|---|---|
-| Coins | Five gold parts tagged `Koin`. Touching one pays 1 coin, hides it, and brings it back after 8 seconds. Any part tagged `Koin` in Studio becomes a coin. | [Day 1](docs/hari-01.md), [9](docs/hari-09.md), [10](docs/hari-10.md) |
+| Coins | Five gold discs tagged `Koin`. Touching one pays 1 coin, hides it, and brings it back after 8 seconds. Any part tagged `Koin` in Studio becomes a coin. | [Day 1](docs/hari-01.md), [9](docs/hari-09.md), [10](docs/hari-10.md) |
 | Shop | Three items at 5, 15 and 50 coins. The client sends an item id; the server looks up the price, checks the balance and ownership, and replies to that player only. | [Day 2](docs/hari-02.md), [3](docs/hari-03.md) |
-| Saving | Coins, inventory and purchase receipts saved per `UserId` with a session lock, retries, autosave and a save on shutdown. | [Day 4](docs/hari-04.md) |
-| Shop and HUD UI | Built from a client script. Mouse, touch, keyboard (B) and gamepad (Y; tested with simulated input only). Layout checked in six Device Simulator presets, from a 359 px wide phone to a 1080p console. | [Day 5](docs/hari-05.md) |
-| Monetization | "2x Coins" game pass and "+100 Coins" developer product. Receipts are idempotent. IDs are 0 until the place is published. | [Day 6](docs/hari-06.md) |
+| Bought items | Speed Boots (walk speed 16 to 24), Jump Coil (jumps twice as high) and a cosmetic Gold Crown. The server attaches them after a purchase, after the data loads and after a respawn. A kiosk near the spawn shows the items and opens the shop. | [Day 12](docs/hari-12.md) |
+| Saving | Coins, inventory and purchase receipts saved per `UserId` with a session lock, retries, autosave and a save on shutdown. Coins and items came back in a second play session from the real DataStore (Studio, private experience). | [Day 4](docs/hari-04.md), [12](docs/hari-12.md) |
+| Shop and HUD UI | Built from a client script, with a 3D preview per item. Mouse, touch, keyboard (B) and gamepad (Y); touch and gamepad were tested with simulated input only. Layout checked in six Device Simulator presets, from a 359 px wide phone to a 1080p console. | [Day 5](docs/hari-05.md), [12](docs/hari-12.md) |
+| Monetization | "2x Coins" game pass and "+100 Coins" developer product. Receipts are idempotent. IDs are 0: no pass or product has been created. | [Day 6](docs/hari-06.md) |
 | Rounds | Intermission 15 s, Round 45 s, Result 6 s. Coins collected during a round count as score; the top collectors get +10. Round state reaches clients through attributes, not remotes. | [Day 7](docs/hari-07.md) |
 | Sword | Three-hit combo: 25, 25, then 40 damage with a launch. The server counts the combo from hits that landed, and checks range, cooldown, target and whether the sword is equipped. A kill pays 5 coins. | [Day 8](docs/hari-08.md), [11](docs/hari-11.md) |
 | Block | Hold F, L2 or an on-screen button (keyboard tested; gamepad and touch hardware not). Stops damage and knockback from a 120 degree cone in front. No attacking while blocking. | [Day 11](docs/hari-11.md) |
@@ -39,6 +40,8 @@ src/assets  -> ServerStorage.Assets                  (mesh data written by tools
 | `Inventory` | server | Owned items as a plain set that can be saved as is. |
 | `StatsMirror` | server | Copies server data into `leaderstats` and an `Inventory` folder for display. Never read for decisions. |
 | `Shop` | server | `BuyItem` remote: rate limit, then validation, then `PlayerData:purchase`. |
+| `Equipment` | server | Attaches owned items to the character and applies their `Humanoid` values. Reads `PlayerData` only. |
+| `ShopDisplay` | server | Builds the kiosk, its prompt, and the item models used for UI previews. Decoration only. |
 | `CoinPickup` | server | Binds every `Koin`-tagged part, pays through `PlayerData`, hides and respawns coins. |
 | `Rounds` | server | Round state machine; writes phase, end time and winners as attributes. |
 | `Combat` | server | Gives the sword, validates `Attack` and `Block` requests, counts the combo, applies damage and knockback. |
@@ -51,9 +54,11 @@ src/assets  -> ServerStorage.Assets                  (mesh data written by tools
 | `Sword` | client | On swing, proposes the nearest target to the server. Sends block press and release through the Input Action System. |
 | `CombatFx` | client | Draws swings, damage numbers and block markers from server events. |
 
+`tests/shop.luau` holds the shop test suite. `tests.project.json` builds the game plus that folder; the normal build does not include it.
+
 `src/shared/Hello.luau` is left over from the project template and nothing requires it.
 
-A purchase travels: shop button, `BuyItem:FireServer(itemId)`, `RateLimit`, `Shop` checks, `PlayerData:purchase`, `StatsMirror` updates `leaderstats`, replication shows the new value, `BuyResult` tells the buyer what happened.
+A purchase travels: shop button, `BuyItem:FireServer(itemId)`, `RateLimit`, `Shop` checks, `PlayerData:purchase`, `StatsMirror` updates `leaderstats` and `Equipment` attaches the item, replication shows the new value, `BuyResult` tells the buyer what happened.
 
 Modules take their dependencies (data store, clock, Roblox services) as arguments, so each one can be tested with fakes in an unpublished place.
 
@@ -63,9 +68,11 @@ Each decision has a test that tries to break it. Results are in section 5 of the
 
 | Decision | Test that tries to break it |
 |---|---|
-| Remotes carry intent only (item id, sword target), never a price, amount or damage. | Ten malformed calls, sent 1.1 s apart so each one passes the rate limit, including `nil`, `NaN`, a table, an Instance, a 10,000-character string, an unknown item, and `BuyItem("GoldCrown", 0)` with a fake price of 0: one reply, `NotEnoughCoins`, for the only real item id. ([Day 10](docs/hari-10.md)) |
+| Remotes carry intent only (item id, sword target), never a price, amount or damage. | Ten malformed calls, sent 1.1 s apart so each one passes the rate limit, including `nil`, `NaN`, a table, an Instance, a 10,000-character string, an unknown item, and `BuyItem("GoldCrown", 0)` with a fake price of 0: one reply, `NotEnoughCoins`, for the only real item id. ([Day 10](docs/hari-10.md), [12](docs/hari-12.md)) |
 | `leaderstats` is a mirror. Decisions read `PlayerData`. | The client sets its own coins to 999: purchase refused. The server overwrites the mirror with 999: purchase still refused, and the next pickup restores the real value. ([Day 10](docs/hari-10.md)) |
-| Rate limit runs before any validation. | 50 `BuyItem` requests at once: 5 replies. 51 `Attack` requests: 2 hits. ([Day 9](docs/hari-09.md)) |
+| Rate limit runs before any validation. | 200 `BuyItem` requests at once: 5 replies, all refused. 51 `Attack` requests: 2 hits. ([Day 9](docs/hari-09.md), [12](docs/hari-12.md)) |
+| A purchase never yields between the balance check and the payment. | Two requests for the same item while a save is running: `Ok`, then `AlreadyOwned`, paid once. A version with a yield there buys twice and fails the suite. ([Day 12](docs/hari-12.md)) |
+| Items are attached by the server from saved data. There is no remote for it. | A mutant that skips the ownership record or the load fails the suite. ([Day 12](docs/hari-12.md)) |
 | Sword hits are measured from server positions: range 9 studs, 0.6 s cooldown, allowlisted targets. | 300 `Attack` requests at once from 24 studs: no damage. From 5 studs: one hit. ([Day 8](docs/hari-08.md), [11](docs/hari-11.md)) |
 | The combo step is counted on the server from hits that landed. | The client sends step 3 and 9999 damage 300 times: one hit for 25. Two swings into the air, then a hit: still 25. ([Day 11](docs/hari-11.md)) |
 | Block state lives on the server and is read when the hit arrives. | The client sets its own `Blocking` attribute: it still takes damage. Attacking while blocking: refused. Blocking with the back turned: 25 damage. ([Day 11](docs/hari-11.md)) |
@@ -77,14 +84,17 @@ Each decision has a test that tries to break it. Results are in section 5 of the
 ## Known gaps
 
 - Teleport: character position is owned by the client. A modified client can move next to a target and land a hit about one second later (measured on Day 8). There is no server-side movement check yet; the options and why it was deferred are in [Day 9](docs/hari-09.md).
+- Walk speed and jumps are simulated by the owning client, so a modified client can move as if it had Speed Boots without buying them. Coins and owned items are not affected.
 - Facing and knockback run on the victim's client, as for any Roblox character. A modified client can always face its attacker while blocking, or delete the knockback constraint. Damage and rewards are not affected.
 - The server does not check walls between attacker and target.
 - A swing is drawn after the server accepts it, so it starts one round trip late. Not measured under real latency.
 - Killing both dummies in turn can pay up to about 1.5 coins per second, more than coin pickups without the 2x pass (1 per second).
-- In a published game the meshes need the "Allow Mesh / Image APIs" setting. Without it, combat runs with plain parts and no arena.
+- In a published game the meshes need the "Allow Mesh / Image APIs" setting. Without it, combat runs with plain parts and no arena, and the shop runs without previews. The setting is on in the private test experience, where the meshes were seen from Studio only.
 - Coin touches have no distance check, so a modified client could report touches from far away. Day 9, exercise 3 adds one.
 - A player standing inside a coin is paid each time it reappears (once per 8 seconds).
-- DataStore, game pass and developer product code has only run against fakes. Product and pass IDs are 0.
+- The real DataStore was tested with one player in Studio, in a private experience. Session lock conflicts between two servers, outages and retries were tested with a fake store only.
+- Bought items are always on. There is no way to take one off.
+- Game pass and developer product code has only run against fakes. Product and pass IDs are 0.
 - `Config.Round.MinPlayers` is 1 so a round can be tested alone. Raise it to 2 before publishing.
 - PvP was tested live with two clients on one machine. Two players on one coin was tested with fake players only. Nothing has been tested with more than two players.
 
@@ -97,13 +107,20 @@ rokit install        # rojo 7.7.1, selene 0.32.0, StyLua 2.6.0 from rokit.toml
 rojo serve           # serves default.project.json on port 34872
 ```
 
-In Studio, open a new Baseplate place, connect the Rojo plugin, then press Play. The server script creates the coins, remotes, sword, dummies and arena. To get a place file instead:
+In Studio, open a new Baseplate place, connect the Rojo plugin, then press Play. The server script creates the coins, remotes, kiosk, sword, dummies and arena. To get a place file instead:
 
 ```bash
 rojo build -o coin-simulator.rbxlx
 ```
 
-The Day 11 tests ran on built files opened in Studio. Days 1 to 10 were tested through `rojo serve` in a Baseplate place.
+The Day 11 and 12 tests ran on built files opened in Studio. Days 1 to 10 were tested through `rojo serve` in a Baseplate place.
+
+To run the shop tests, build the test place, open it, press Play, and run the second line in the server command bar:
+
+```text
+rojo build tests.project.json -o tests.rbxl
+require(game.ServerStorage.Tests.shop)()
+```
 
 To regenerate the meshes (Blender 5.3):
 
@@ -114,8 +131,8 @@ blender -b --factory-startup -P tools/blender/aset.py -- <output folder>
 Checks run before every commit:
 
 ```bash
-selene src           # 0 errors, 0 warnings
-stylua --check src
+selene src tests           # 0 errors, 0 warnings
+stylua --check src tests
 ```
 
 ## How it was tested
@@ -124,8 +141,10 @@ stylua --check src
 - Live tests used the real Studio test player: UI clicks, remote spam, malformed arguments, client-side tampering, respawns.
 - On Day 10 every suite ran again in one Play session after the last code change: Day 3 36/36, Day 4 47/47, Day 5 55/55, Day 6 34/34, Day 7 19/19, Day 8 14/14, Day 9 12/12, Day 10 7/7 plus 2/2 timed. All 26 mutants from Days 7 to 10 were caught.
 - Day 11 replaced the Day 8 suite: 90 of 90 checks passed and 19 of 19 mutants were caught. PvP ran with a real server and two real clients through `StudioTestService`: combo, knockback, block, and one 5-coin reward per kill. The suites for Days 3 to 7, 9 and 10 were not run again, because the modules they cover did not change.
-- The test scripts were run from outside this repository and are not committed. Each lesson lists its tests, mutants, and live results in section 5.
+- Day 12 added `tests/shop.luau`: 85 of 85 checks passed and 18 of 18 mutants were caught. The Day 11 combat suite ran again (90 of 90), because the sword and dummies use the changed mesh code.
+- Day 12 also ran the real DataStore from Studio in a private experience: buy two items, stop, read the raw record, start a new session. Both items and the 16 coins came back, the session lock was taken and released, and fake prices, edited coins and 200 requests at once were all refused.
+- `tests/shop.luau` is the only suite in this repository. The others were run from outside it and are not committed. Each lesson lists its tests, mutants, and live results in section 5.
 
 ## Documentation
 
-The lessons are in Indonesian, one per day: [docs/README.md](docs/README.md). Also: a [security review checklist](docs/keamanan-checklist.md), a [demo video script](docs/rekam-demo.md), and a [combat video script](docs/rekam-demo-combat.md).
+The lessons are in Indonesian, one per day: [docs/README.md](docs/README.md). Also: a [security review checklist](docs/keamanan-checklist.md), a [demo video script](docs/rekam-demo.md), a [combat video script](docs/rekam-demo-combat.md), and a [shop video script](docs/rekam-demo-toko.md).

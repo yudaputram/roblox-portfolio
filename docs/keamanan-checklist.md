@@ -65,6 +65,9 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
 4. Apakah pengali (2x Koin, VIP) dipasang di satu tempat saja?
    - Di repo ini hanya di `CoinPickup`. Hadiah kill dan ronde sengaja tidak digandakan (Hari 8).
 
+5. Apakah item yang dibeli dipasang server dari data tersimpan, tanpa remote "pasang item" yang percaya client?
+   - Di repo ini `Equipment` membaca Inventory dari `PlayerData` (Hari 12). Contoh gagal: mutan "item tidak dimuat", item yang sudah dibayar tidak terpasang lagi sesudah pemain masuk ulang.
+
 ## 3. Data
 
 1. Apakah setiap panggilan DataStore dibungkus `pcall`, dan load yang gagal tidak diperlakukan sebagai pemain baru?
@@ -85,6 +88,7 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
 
 3. Apakah ada validasi gerak (teleport, kecepatan)?
    - Kalau tidak ada, tulis sebagai risiko yang diketahui, jangan dianggap aman. Repo ini belum punya: tes live 10 Hari 8 (pindah ke samping boneka, tunggu 1 detik, pukulan diterima).
+   - Kecepatan lari dan lompat juga milik client. Efek Speed Boots (Hari 12) bisa ditiru tanpa membeli, jadi jangan menjual kecepatan sebagai keunggulan di mode kompetitif tanpa validasi gerak.
    - Arah hadap karakter juga milik client. Aturan yang bergantung pada arah (tangkisan depan di Hari 11) menahan pemain jujur, bukan exploiter yang memutar karakternya.
 
 4. Apakah tag, atribut, atau nilai leaderstats yang diubah client ikut dipercaya server?
@@ -96,7 +100,7 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
 ## 5. Lifecycle dan memori
 
 1. Apakah setiap tabel yang kuncinya `Player` dibersihkan di `PlayerRemoving`?
-   - Cek: cocokkan hasil `grep -rn "\[Player\]" src` dengan isi handler `PlayerRemoving`. Di repo ini grep menemukan 10 deklarasi, tetapi saat jalan ada 12 tabel karena `RateLimit` dipakai tiga instance (Shop, serta Attack dan Block di Combat). Semuanya dibersihkan lewat `removePlayer` atau `unload` (tabel Hari 9 di `hari-09.md`, ditambah `_landed` dan `_blockRequests` dari Hari 11). Satu deklarasi bisa berarti lebih dari satu tabel.
+   - Cek: cocokkan hasil `grep -rn "\[Player\]" src` dengan isi handler `PlayerRemoving`. Di repo ini grep menemukan 11 deklarasi, tetapi saat jalan ada 13 tabel karena `RateLimit` dipakai tiga instance (Shop, serta Attack dan Block di Combat). Semuanya dibersihkan lewat `removePlayer` atau `unload` (tabel Hari 9 di `hari-09.md`, ditambah `_landed` dan `_blockRequests` dari Hari 11, serta `_characterAdded` di `Equipment` dari Hari 12). Satu deklarasi bisa berarti lebih dari satu tabel.
 
 2. Apakah koneksi ke karakter diputus saat respawn?
    - Karakter lama tidak selalu di-Destroy (diukur di Hari 9: `Parent` menjadi `nil`, `Destroying` tidak menyala). Koneksi ke karakter lama tetap hidup; kalau handler-nya memegang karakter, model lama ikut tertahan di memori (penahanan memori tidak diukur di repo ini). Tes "pedang tetap jalan setelah respawn" tidak membuktikan perbaikan ini, karena juga lolos tanpa `Disconnect`.
