@@ -102,7 +102,7 @@ Contoh lengkap: tabel kontrak di `hari-09.md` bagian 2. Jalur yang tidak bisa di
 ## 5. Lifecycle dan memori
 
 1. Apakah setiap tabel yang kuncinya `Player` dibersihkan di `PlayerRemoving`?
-   - Cek: cocokkan hasil `grep -rn "\[Player\]" src` dengan isi handler `PlayerRemoving`. Di repo ini grep menemukan 11 deklarasi, tetapi saat jalan ada 15 tabel karena `RateLimit` dipakai lima instance (Shop, Attack dan Block di Combat, serta Execute dan SkipCutscene di Boss). Semuanya dibersihkan lewat `removePlayer` atau `unload` (tabel Hari 9 di `hari-09.md`, ditambah `_landed` dan `_blockRequests` dari Hari 11, serta `_characterAdded` di `Equipment` dari Hari 12). Satu deklarasi bisa berarti lebih dari satu tabel.
+   - Cek: cocokkan hasil `grep -rn "\[Player\]" src` dengan isi handler `PlayerRemoving`. Di repo ini grep menemukan 11 deklarasi di `src/server` (ditambah satu di client, `PetFollow`), tetapi saat jalan ada 16 tabel server karena `RateLimit` dipakai enam instance (Shop, Pets, Attack dan Block di Combat, serta Execute dan SkipCutscene di Boss). Semuanya dibersihkan lewat `removePlayer` atau `unload` (tabel Hari 9 di `hari-09.md`, ditambah `_landed` dan `_blockRequests` dari Hari 11, serta `_characterAdded` di `Equipment` dari Hari 12). Satu deklarasi bisa berarti lebih dari satu tabel.
 
 2. Apakah koneksi ke karakter diputus saat respawn?
    - Karakter lama tidak selalu di-Destroy (diukur di Hari 9: `Parent` menjadi `nil`, `Destroying` tidak menyala). Koneksi ke karakter lama tetap hidup; kalau handler-nya memegang karakter, model lama ikut tertahan di memori (penahanan memori tidak diukur di repo ini). Tes "pedang tetap jalan setelah respawn" tidak membuktikan perbaikan ini, karena juga lolos tanpa `Disconnect`.

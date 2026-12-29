@@ -1,4 +1,4 @@
-# Kurikulum scripter Roblox (Hari 1 sampai 13)
+# Kurikulum scripter Roblox (Hari 1 sampai 14)
 
 Satu game kecil "simulator koin" yang tumbuh tiap hari. Tiap dokumen menjelaskan tujuan, konsep, alasan di balik kode, jebakan, bukti tes, dan latihan.
 
@@ -17,6 +17,7 @@ Satu game kecil "simulator koin" yang tumbuh tiap hari. Tiap dokumen menjelaskan
 | 11 | Combo 3 pukulan, tangkisan, dorongan, aset Blender | [hari-11.md](hari-11.md), [rekam-demo-combat.md](rekam-demo-combat.md) |
 | 12 | Item terpasang di karakter, kios, tes toko, DataStore asli | [hari-12.md](hari-12.md), [rekam-demo-toko.md](rekam-demo-toko.md) |
 | 13 | Boss dengan stance, EXECUTE, cutscene, kunci target | [hari-13.md](hari-13.md), [rekam-demo-boss.md](rekam-demo-boss.md) |
+| 14 | Telur, pet yang mengikuti, bonus koin, data lama | [hari-14.md](hari-14.md), [rekam-demo-pet.md](rekam-demo-pet.md) |
 
 ## Cara pakai
 
