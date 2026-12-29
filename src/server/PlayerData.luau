@@ -1,15 +1,15 @@
 -- Data pemain di memori server, disimpan ke store (DataStore asli, atau memory untuk tes).
 -- leaderstats dan folder Inventory hanya cermin, diperbarui lewat onChanged.
 --
--- Rekaman per pemain: { schema, data = { Coins, Inventory, Receipts }, lock = { owner, at } }.
+-- Rekaman per pemain: { schema, data, lock = { owner, at } }. Isi data: type Data di bawah.
 -- lock = session lock: hanya server pemilik lock yang boleh menulis data pemain itu.
 local HttpService = game:GetService("HttpService")
 
 local Inventory = require(script.Parent.Inventory)
 
--- 2: tambah Receipts. Data v1 tetap terbaca (reconcile mengisi kosong), tapi server
--- versi lama menolak menulis data v2 (TooNew), jadi Receipts tidak hilang.
-local SCHEMA = 2
+-- 2: tambah Receipts. 3: tambah Pets dan EquippedPet. Data lama tetap terbaca (reconcile mengisi
+-- kosong), tapi server versi lama menolak menulis data baru (TooNew), jadi field baru tidak hilang.
+local SCHEMA = 3
 
 export type Data = {
 	Coins: number,
@@ -17,6 +17,8 @@ export type Data = {
 	-- PurchaseId developer product yang sudah diberikan.
 	-- shortcut: tumbuh satu entri per pembelian, pangkas yang lama kalau rekaman mendekati batas 4 MB.
 	Receipts: { [string]: boolean },
+	Pets: { [string]: boolean },
+	EquippedPet: string?, -- selalu salah satu kunci Pets
 }
 
 -- Ok = tersimpan. Selain itu sesi jalan di memori saja dan tidak pernah ditulis ke store.
@@ -45,7 +47,7 @@ local PlayerData = {}
 PlayerData.__index = PlayerData
 
 local function defaultData(): Data
-	return { Coins = 0, Inventory = {}, Receipts = {} }
+	return { Coins = 0, Inventory = {}, Receipts = {}, Pets = {} }
 end
 
 local function copyFlags(source: any, target: { [string]: boolean })
@@ -67,6 +69,10 @@ local function reconcile(saved: any): Data
 		end
 		copyFlags(saved.Inventory, data.Inventory)
 		copyFlags(saved.Receipts, data.Receipts)
+		copyFlags(saved.Pets, data.Pets)
+		if type(saved.EquippedPet) == "string" and data.Pets[saved.EquippedPet] then
+			data.EquippedPet = saved.EquippedPet
+		end
 	end
 	return data
 end
@@ -173,7 +179,7 @@ function PlayerData:_claim(key: string): (string, any)
 				result = "Locked"
 				return nil
 			end
-			-- schema tidak distempel di sini: data lama baru berbentuk v2 setelah _write
+			-- schema tidak distempel di sini: bentuk data lama baru diperbarui oleh _write
 			record.lock = { owner = self._sessionId, at = self._now() }
 			result, saved = "Ok", record.data
 			return record
@@ -366,6 +372,38 @@ function PlayerData:purchase(player: Player, itemId: string, price: number): (bo
 	end
 	session.data.Coins -= price
 	session.inventory:add(itemId)
+	self:_notify(player, session)
+	return true, "Ok"
+end
+
+-- Bayar telur dan terima pet hasil undian. Pet yang sudah dimiliki mengembalikan refund.
+-- Seperti purchase: tidak boleh ada yield di dalamnya.
+function PlayerData:buyPet(player: Player, petId: string, price: number, refund: number): (boolean, string)
+	local session = self._sessions[player]
+	if not session then
+		return false, "NotLoaded"
+	end
+	local data = session.data
+	if data.Coins < price then
+		return false, "NotEnoughCoins"
+	end
+	local duplicate = data.Pets[petId] == true
+	data.Coins -= if duplicate then price - refund else price
+	data.Pets[petId] = true
+	self:_notify(player, session)
+	return true, if duplicate then "Duplicate" else "Ok"
+end
+
+-- petId nil = lepas pet.
+function PlayerData:equipPet(player: Player, petId: string?): (boolean, string)
+	local session = self._sessions[player]
+	if not session then
+		return false, "NotLoaded"
+	end
+	if petId and not session.data.Pets[petId] then
+		return false, "NotOwned"
+	end
+	session.data.EquippedPet = petId
 	self:_notify(player, session)
 	return true, "Ok"
 end

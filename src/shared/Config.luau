@@ -37,6 +37,56 @@ local Config = {
 		}),
 	}),
 
+	-- Kunci pet juga tersimpan di DataStore pemain, jadi jangan diganti.
+	-- CoinMultiplier harus bilangan bulat: leaderstats.Coins adalah IntValue.
+	Pets = table.freeze({
+		PebbleCrab = table.freeze({
+			Name = "Pebble Crab",
+			Rarity = "Common",
+			CoinMultiplier = 2,
+			Order = 1,
+			Mesh = "PebbleCrab", -- nama aset di src/assets
+			Hover = 0, -- stud di atas lantai
+		}),
+		Sprout = table.freeze({
+			Name = "Sprout",
+			Rarity = "Uncommon",
+			CoinMultiplier = 3,
+			Order = 2,
+			Mesh = "Sprout",
+			Hover = 0,
+		}),
+		LanternMoth = table.freeze({
+			Name = "Lantern Moth",
+			Rarity = "Rare",
+			CoinMultiplier = 4,
+			Order = 3,
+			Mesh = "LanternMoth",
+			Hover = 2.6,
+		}),
+		BellOwl = table.freeze({
+			Name = "Bell Owl",
+			Rarity = "Legendary",
+			CoinMultiplier = 6,
+			Order = 4,
+			Mesh = "BellOwl",
+			Hover = 1.8,
+		}),
+	}),
+
+	Eggs = table.freeze({
+		MeadowEgg = table.freeze({
+			Name = "Meadow Egg",
+			Price = 10,
+			DuplicateRefund = 5, -- koin yang kembali kalau pet-nya sudah dimiliki
+			-- Persen, jumlahnya 100. Server mengundi dan UI menampilkan dari tabel yang sama.
+			Odds = table.freeze({ PebbleCrab = 50, Sprout = 30, LanternMoth = 15, BellOwl = 5 }),
+		}),
+	}),
+
+	-- Batas request telur dan pasang pet, dihitung bersama per pemain.
+	PetRequests = table.freeze({ Burst = 5, PerSecond = 2 }),
+
 	Coin = table.freeze({
 		Reward = 1,
 		Cooldown = 1, -- detik, per pemain, berlaku untuk semua koin sekaligus
@@ -174,6 +224,8 @@ local Config = {
 	GamePasses = table.freeze({
 		DoubleCoins = 0, -- "2x Koin": isi setelah publish
 	}),
+	-- Sebelum ID diisi: koin yang bisa dibeli dengan Robux membuat telur termasuk "paid random item".
+	-- Pets.hatch wajib menolak pemain dengan ArePaidRandomItemsRestricted (PolicyService) lebih dulu.
 	Products = table.freeze({
 		Coins100 = table.freeze({ Id = 0, Coins = 100 }), -- "+100 Koin": isi setelah publish
 	}),

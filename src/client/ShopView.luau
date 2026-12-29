@@ -3,6 +3,11 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Kit = require(script.Parent.Kit)
+
+local THEME = Kit.THEME
+local make, list, padding = Kit.make, Kit.list, Kit.padding
+local label, paragraph, button = Kit.label, Kit.paragraph, Kit.button
 
 export type State = {
 	loaded: boolean, -- leaderstats dan Inventory sudah sampai dari server
@@ -15,40 +20,13 @@ export type State = {
 	open: boolean,
 	keyHint: boolean,
 	round: string?, -- teks dari RoundStatus.text; nil = baris disembunyikan
-}
-
-export type RowKind = "buy" | "owned" | "disabled"
-
--- Token desain. Kontras dicek dengan contrast-check.py (WCAG AA).
-local THEME = {
-	surface = Color3.fromHex("1B2130"),
-	control = Color3.fromHex("2C3446"),
-	-- Hanya untuk garis tepi: 5.25:1 di atas surface, tapi 4.07:1 di atas control (gagal untuk teks).
-	stroke = Color3.fromHex("8A94A6"),
-	text = Color3.fromHex("FFFFFF"),
-	textMuted = Color3.fromHex("C5CCD8"),
-	textDisabled = Color3.fromHex("AEB6C4"),
-	gold = Color3.fromHex("F2C14E"), -- aksen: hanya untuk jumlah koin dan tombol Buy
-	owned = Color3.fromHex("7FD49B"),
-	warning = Color3.fromHex("FFB86B"),
-	font = "rbxasset://fonts/families/BuilderSans.json", -- font UI Roblox sendiri
-	textTitle = 22,
-	textBody = 18,
-	textMeta = 15,
-	target = 44, -- tinggi minimum target sentuh
-	preview = 64,
-}
-
-local NOTICES = {
-	Offline = "Offline mode: progress is not saved.",
-	Locked = "Your data is in use on another server. This session is not saved.",
-	Error = "Your data could not be loaded. This session is not saved.",
+	covered: boolean, -- panel pet sedang terbuka di atas HUD
 }
 
 local ShopView = {}
 ShopView.__index = ShopView
 
-function ShopView.rowState(itemId: string, state: State): (string, RowKind)
+function ShopView.rowState(itemId: string, state: State): (string, Kit.Kind)
 	local price = Config.Items[itemId].Price
 	if state.failed then
 		return "Unavailable", "disabled"
@@ -64,121 +42,10 @@ function ShopView.rowState(itemId: string, state: State): (string, RowKind)
 	return "Buy", "buy"
 end
 
-function ShopView.noticeText(state: State): string?
-	if state.failed then
-		return "Your data did not load. Try rejoining."
-	elseif state.status == nil or state.status == "Ok" then
-		return nil
-	end
-	return NOTICES[state.status] or "This session is not saved."
-end
-
-local function coinsText(state: State): string
-	if state.failed then
-		return "Coins: -"
-	elseif not state.loaded then
-		return "Loading..."
-	end
-	return if state.coins == 1 then "1 coin" else `{state.coins} coins`
-end
-
-local function make(className: string, props: { [string]: any }, children: { Instance }?): any
-	local inst = Instance.new(className)
-	for key, value in props do
-		(inst :: any)[key] = value
-	end
-	for _, child in children or {} do
-		child.Parent = inst
-	end
-	return inst
-end
-
-local function list(direction: Enum.FillDirection, gap: number): UIListLayout
-	return make("UIListLayout", {
-		FillDirection = direction,
-		Padding = UDim.new(0, gap),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		VerticalAlignment = if direction == Enum.FillDirection.Horizontal
-			then Enum.VerticalAlignment.Center
-			else Enum.VerticalAlignment.Top,
-	})
-end
-
-local function padding(vertical: number, horizontal: number): UIPadding
-	return make("UIPadding", {
-		PaddingTop = UDim.new(0, vertical),
-		PaddingBottom = UDim.new(0, vertical),
-		PaddingLeft = UDim.new(0, horizontal),
-		PaddingRight = UDim.new(0, horizontal),
-	})
-end
-
-local function label(name: string, size: number, bold: boolean, color: Color3, order: number): TextLabel
-	return make("TextLabel", {
-		Name = name,
-		LayoutOrder = order,
-		Size = UDim2.new(), -- AutomaticSize hanya menambah, tidak pernah mengecilkan Size bawaan
-		AutomaticSize = Enum.AutomaticSize.XY,
-		BackgroundTransparency = 1,
-		FontFace = Font.new(THEME.font, if bold then Enum.FontWeight.Bold else Enum.FontWeight.Regular),
-		TextSize = size,
-		TextColor3 = color,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "",
-	})
-end
-
--- Label yang membungkus teks: lebar penuh, tinggi mengikuti isi.
-local function paragraph(name: string, color: Color3, order: number): TextLabel
-	local text = label(name, THEME.textMeta, false, color, order)
-	text.Size = UDim2.fromScale(1, 0)
-	text.AutomaticSize = Enum.AutomaticSize.Y
-	text.TextWrapped = true
-	return text
-end
-
-local function button(name: string, order: number, minWidth: number): TextButton
-	return make("TextButton", {
-		Name = name,
-		LayoutOrder = order,
-		Size = UDim2.fromOffset(0, THEME.target),
-		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundColor3 = THEME.control,
-		FontFace = Font.new(THEME.font, Enum.FontWeight.Bold),
-		TextSize = THEME.textBody,
-		TextColor3 = THEME.text,
-		Text = "",
-	}, {
-		make("UICorner", { CornerRadius = UDim.new(0, 6) }),
-		make("UIStroke", { Color = THEME.stroke, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
-		make("UISizeConstraint", { MinSize = Vector2.new(minWidth, THEME.target) }),
-		padding(0, 12),
-	})
-end
-
--- Satu tombol per baris; tampilannya berganti sesuai kind. Interactable=false
--- mematikan klik dan Selectable=false membuat fokus gamepad melewatinya.
-local function applyKind(action: TextButton, kind: RowKind)
-	local stroke = action:FindFirstChildOfClass("UIStroke") :: UIStroke
-	stroke.Enabled = false
-	action.Interactable = kind == "buy"
-	action.Selectable = kind == "buy"
-	action.AutoButtonColor = kind == "buy"
-	action.BackgroundTransparency = if kind == "owned" then 1 else 0
-	if kind == "buy" then
-		action.BackgroundColor3 = THEME.gold
-		action.TextColor3 = THEME.surface
-	elseif kind == "owned" then
-		action.TextColor3 = THEME.owned
-	else
-		action.BackgroundColor3 = THEME.control
-		action.TextColor3 = THEME.textDisabled
-	end
-end
-
 export type Handlers = {
 	onToggle: () -> (),
 	onBuy: (itemId: string) -> (),
+	onPets: () -> (),
 }
 
 function ShopView.new(parent: Instance, handlers: Handlers)
@@ -188,6 +55,7 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 
 	local hudCoins = label("Coins", THEME.textBody, true, THEME.gold, 1)
 	local shopButton = button("ShopButton", 2, 88)
+	local petsButton = button("PetsButton", 3, 88)
 	local hudNotice = paragraph("Notice", THEME.warning, 2)
 	hudNotice.Size = UDim2.fromOffset(280, 0)
 	-- Lebar tetap sama dengan Notice; teks panjang (seri banyak pemenang) turun ke baris baru.
@@ -213,7 +81,7 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 			Size = UDim2.new(),
 			AutomaticSize = Enum.AutomaticSize.XY,
 			BackgroundTransparency = 1,
-		}, { list(Enum.FillDirection.Horizontal, 12), hudCoins, shopButton }),
+		}, { list(Enum.FillDirection.Horizontal, 12), hudCoins, shopButton, petsButton }),
 		hudNotice,
 	})
 
@@ -222,45 +90,13 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 	local panelCoins = label("Coins", THEME.textBody, true, THEME.gold, 2)
 	local closeButton = button("CloseButton", 3, 88)
 	closeButton.Text = "Close"
-	local rows = make("ScrollingFrame", {
-		Name = "List",
-		LayoutOrder = 3,
-		Size = UDim2.fromScale(1, 0),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		CanvasSize = UDim2.new(),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = 6,
-		ScrollBarImageColor3 = THEME.stroke,
-	}, {
-		list(Enum.FillDirection.Vertical, 8),
-		make("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }), -- daftar mengisi sisa tinggi panel
-	})
+	local rows = Kit.scroller()
 	local panelNotice = paragraph("Notice", THEME.warning, 2)
 	local message = paragraph("Message", THEME.text, 4)
 	-- Satu baris dipesan supaya daftar tidak bergeser saat pesan muncul.
 	make("UISizeConstraint", { MinSize = Vector2.new(0, 20), Parent = message })
-	local panel = make("Frame", {
-		Name = "Panel",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.9, 0.9),
-		BackgroundColor3 = THEME.surface,
-		Active = true, -- klik/sentuhan di latar panel tidak tembus ke kamera dan karakter
-		Visible = false,
-		-- Fokus gamepad tidak keluar dari panel selama terbuka.
-		SelectionGroup = true,
-		SelectionBehaviorUp = Enum.SelectionBehavior.Stop,
-		SelectionBehaviorDown = Enum.SelectionBehavior.Stop,
-		SelectionBehaviorLeft = Enum.SelectionBehavior.Stop,
-		SelectionBehaviorRight = Enum.SelectionBehavior.Stop,
-	}, {
-		make("UICorner", { CornerRadius = UDim.new(0, 8) }),
-		-- 364 cukup untuk 3 baris + notice satu baris; layar lebih pendek memakai skala 0.9 dan daftar di-scroll.
-		make("UISizeConstraint", { MaxSize = Vector2.new(460, 364) }),
-		padding(12, 12),
-		list(Enum.FillDirection.Vertical, 8),
+	-- 364 cukup untuk 3 baris + notice satu baris.
+	local panel = Kit.panel(364, {
 		make("Frame", {
 			Name = "Header",
 			LayoutOrder = 1,
@@ -296,14 +132,7 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 		perk.Text = item.Perk
 		price.Text = `{item.Price} coins`
 		local action = button("Action", 3, 100)
-		local preview = make("ViewportFrame", {
-			Name = "Preview",
-			LayoutOrder = 1,
-			Size = UDim2.fromOffset(THEME.preview, THEME.preview),
-			BackgroundColor3 = THEME.control,
-			Ambient = Color3.fromRGB(150, 150, 150),
-			LightDirection = Vector3.new(1, -1.5, 1),
-		}, { make("UICorner", { CornerRadius = UDim.new(0, 6) }) })
+		local preview = Kit.preview()
 		make("Frame", {
 			Name = itemId,
 			LayoutOrder = item.Order,
@@ -338,6 +167,7 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 	self._ids = ids
 
 	shopButton.Activated:Connect(handlers.onToggle)
+	petsButton.Activated:Connect(handlers.onPets)
 	closeButton.Activated:Connect(handlers.onToggle)
 
 	self.gui = make("ScreenGui", {
@@ -352,6 +182,7 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 	self._hudNotice = hudNotice
 	self._hudRound = hudRound
 	self._shopButton = shopButton
+	self._petsButton = petsButton
 	self._panelCoins = panelCoins
 	self._panelNotice = panelNotice
 	self._message = message
@@ -361,12 +192,13 @@ function ShopView.new(parent: Instance, handlers: Handlers)
 end
 
 function ShopView:render(state: State)
-	local notice = ShopView.noticeText(state)
-	self._hud.Visible = not state.open
+	local notice = Kit.noticeText(state)
+	self._hud.Visible = not state.open and not state.covered
 	self.panel.Visible = state.open
-	self._hudCoins.Text = coinsText(state)
-	self._panelCoins.Text = coinsText(state)
+	self._hudCoins.Text = Kit.coinsText(state)
+	self._panelCoins.Text = Kit.coinsText(state)
 	self._shopButton.Text = if state.keyHint then "Shop (B)" else "Shop"
+	self._petsButton.Text = if state.keyHint then "Pets (P)" else "Pets"
 	self._hudNotice.Text = notice or ""
 	self._hudNotice.Visible = notice ~= nil
 	self._hudRound.Text = state.round or ""
@@ -377,21 +209,12 @@ function ShopView:render(state: State)
 	for itemId, action in self._actions do
 		local text, kind = ShopView.rowState(itemId, state)
 		action.Text = text
-		applyKind(action, kind)
+		Kit.applyKind(action, kind)
 	end
 end
 
--- model: salinan milik UI, dilihat dari depan (-Z) sedikit dari atas.
 function ShopView:setPreview(itemId: string, model: Model)
-	local preview = self._previews[itemId]
-	local center, size = model:GetBoundingBox()
-	local camera = Instance.new("Camera")
-	camera.FieldOfView = 30
-	local distance = size.Magnitude / 2 / math.sin(math.rad(camera.FieldOfView / 2))
-	camera.CFrame = CFrame.lookAt(center.Position + Vector3.new(0, 0.35, -1).Unit * distance, center.Position)
-	camera.Parent = preview
-	preview.CurrentCamera = camera
-	model.Parent = preview
+	Kit.showModel(self._previews[itemId], model)
 end
 
 -- Target fokus gamepad: tombol Buy pertama menurut urutan toko, atau Close.

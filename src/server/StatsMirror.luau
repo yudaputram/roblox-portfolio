@@ -1,8 +1,34 @@
--- Menyamakan leaderstats dan folder Inventory dengan data server.
+-- Menyamakan leaderstats, folder Inventory dan Pets, dan atribut EquippedPet dengan data server.
 -- Nilai di sini hanya tampilan: server tidak pernah membacanya untuk mengambil keputusan.
 local StatsMirror = {}
 
-function StatsMirror.sync(player: Player, data: { Coins: number, Inventory: { [string]: boolean } })
+export type Mirrored = {
+	Coins: number,
+	Inventory: { [string]: boolean },
+	Pets: { [string]: boolean },
+	EquippedPet: string?,
+}
+
+-- Satu BoolValue per id yang dimiliki. Kepemilikan tidak pernah dicabut, jadi hanya menambah.
+local function syncOwned(player: Player, name: string, owned: { [string]: boolean })
+	local folder = player:FindFirstChild(name)
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = name
+	end
+	for id in owned do
+		if not folder:FindFirstChild(id) then
+			local flag = Instance.new("BoolValue")
+			flag.Name = id
+			flag.Value = true
+			flag.Parent = folder
+		end
+	end
+	-- Parent paling akhir: saat pertama dibuat, folder dikirim ke client sudah lengkap
+	folder.Parent = player
+end
+
+function StatsMirror.sync(player: Player, data: Mirrored)
 	local stats = player:FindFirstChild("leaderstats")
 	if not stats then
 		stats = Instance.new("Folder")
@@ -12,24 +38,10 @@ function StatsMirror.sync(player: Player, data: { Coins: number, Inventory: { [s
 		coins.Parent = stats
 	end
 
-	local inventory = player:FindFirstChild("Inventory")
-	if not inventory then
-		inventory = Instance.new("Folder")
-		inventory.Name = "Inventory"
-	end
-
 	(stats :: any).Coins.Value = data.Coins
-	for itemId in data.Inventory do
-		if not inventory:FindFirstChild(itemId) then
-			local owned = Instance.new("BoolValue")
-			owned.Name = itemId
-			owned.Value = true
-			owned.Parent = inventory
-		end
-	end
-
-	-- Parent paling akhir: saat pertama dibuat, folder dikirim ke client sudah lengkap
-	inventory.Parent = player
+	syncOwned(player, "Inventory", data.Inventory)
+	syncOwned(player, "Pets", data.Pets)
+	player:SetAttribute("EquippedPet", data.EquippedPet) -- dibaca semua client untuk menggambar pet
 	stats.Parent = player
 end
 

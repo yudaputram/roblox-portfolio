@@ -12,6 +12,8 @@ local Combat = require(script.Combat)
 local Dummies = require(script.Dummies)
 local Equipment = require(script.Equipment)
 local Monetization = require(script.Monetization)
+local PetDisplay = require(script.PetDisplay)
+local Pets = require(script.Pets)
 local PlayerData = require(script.PlayerData)
 local Rounds = require(script.Rounds)
 local Shop = require(script.Shop)
@@ -32,6 +34,9 @@ local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
 local buyItem = makeRemote(remotes, "BuyItem") -- client -> server: (itemId: string)
 local buyResult = makeRemote(remotes, "BuyResult") -- server -> satu client: (itemId, "Ok" | "NotEnoughCoins" | "AlreadyOwned")
+local hatchEgg = makeRemote(remotes, "HatchEgg") -- client -> server: (eggId: string)
+local hatchResult = makeRemote(remotes, "HatchResult") -- server -> satu client: ("Ok" | "Duplicate" | "NotEnoughCoins" | "AllPetsOwned", petId?)
+local equipPet = makeRemote(remotes, "EquipPet") -- client -> server: (petId: string?), nil = lepas; hasilnya lewat atribut EquippedPet
 local attack = makeRemote(remotes, "Attack") -- client -> server: (target: Model?), tanpa balasan
 local block = makeRemote(remotes, "Block") -- client -> server: (held: boolean), tanpa balasan
 local execute = makeRemote(remotes, "Execute") -- client -> server: tanpa argumen, tanpa balasan
@@ -71,8 +76,10 @@ roundState.Parent = ReplicatedStorage
 
 local shop = Shop.new(playerData)
 local equipment = Equipment.new(playerData)
+local pets = Pets.new(playerData)
+-- Satu-satunya tempat pengali koin dipasang. Hadiah ronde, kill, dan boss tidak lewat sini.
 local coinPickup = CoinPickup.new(playerData, function(player: Player)
-	return monetization:coinMultiplier(player)
+	return monetization:coinMultiplier(player) * pets:coinMultiplier(player)
 end, function(player: Player)
 	rounds:onCollected(player)
 end)
@@ -80,6 +87,7 @@ end)
 Visuals.load() -- sebelum pedang, boneka, dan item toko pertama dibuat
 Arena.build()
 ShopDisplay.build()
+PetDisplay.build()
 
 local combat = Combat.new(playerData, function(...)
 	combatFx:FireAllClients(...)
@@ -90,6 +98,7 @@ bossModel.Parent = Workspace
 local boss = Boss.new(combat, playerData, bossModel)
 
 shop:connect(buyItem, buyResult)
+pets:connect(hatchEgg, hatchResult, equipPet)
 coinPickup:start()
 rounds:start()
 combat:start(attack, block)
@@ -116,6 +125,7 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	-- Tiap modul yang menyimpan data per pemain wajib dibersihkan di sini.
 	-- unload terakhir karena menunggu save ke DataStore (yield).
 	shop:removePlayer(player)
+	pets:removePlayer(player)
 	coinPickup:removePlayer(player)
 	monetization:removePlayer(player)
 	rounds:removePlayer(player)

@@ -14,6 +14,8 @@ local BossHud = require(script.BossHud)
 local CombatFx = require(script.CombatFx)
 local Cutscene = require(script.Cutscene)
 local LockOn = require(script.LockOn)
+local PetFollow = require(script.PetFollow)
+local PetMenu = require(script.PetMenu)
 local RoundStatus = require(script.RoundStatus)
 local ShopView = require(script.ShopView)
 local Sword = require(script.Sword)
@@ -43,8 +45,10 @@ local state: ShopView.State = {
 	open = false,
 	keyHint = false,
 	round = nil,
+	covered = false,
 }
 local view
+local pets
 local nextToken = 0
 
 local function usesDirectionalFocus(): boolean
@@ -54,6 +58,9 @@ end
 
 local function render()
 	view:render(state)
+	if pets then
+		pets.render() -- koin dan status data yang sama
+	end
 	-- Tombol yang sedang dipilih gamepad bisa berubah jadi nonaktif (mis. "Owned").
 	local selected = GuiService.SelectedObject
 	if state.open and selected and selected:IsDescendantOf(view.panel) and not selected.Selectable then
@@ -62,6 +69,9 @@ local function render()
 end
 
 local function toggle()
+	if not state.open then
+		pets.close()
+	end
 	state.open = not state.open
 	ProximityPromptService.Enabled = not state.open -- E dan ButtonX tidak menembus panel
 	render()
@@ -98,8 +108,22 @@ local function buy(itemId: string)
 	end)
 end
 
-view = ShopView.new(player:WaitForChild("PlayerGui"), { onToggle = toggle, onBuy = buy })
+view = ShopView.new(player:WaitForChild("PlayerGui"), {
+	onToggle = toggle,
+	onBuy = buy,
+	onPets = function()
+		pets.toggle()
+	end,
+})
+pets = PetMenu.start(player, remotes, state, function(open: boolean)
+	if open and state.open then
+		toggle()
+	end
+	state.covered = open
+	render()
+end)
 render()
+task.spawn(PetFollow.start)
 
 CombatFx.start(remotes:WaitForChild("CombatFx") :: UnreliableRemoteEvent)
 LockOn.start(player)

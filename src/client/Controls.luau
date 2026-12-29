@@ -74,12 +74,13 @@ function Controls.hint(keyboard: string, gamepad: string): string?
 	return if preferred == Enum.PreferredInput.KeyboardAndMouse then keyboard else gamepad
 end
 
--- Mengembalikan fungsi untuk menyalakan dan mematikan aksi beserta tombolnya.
+-- Mengembalikan fungsi untuk menyalakan dan mematikan aksi beserta tombolnya. Tanpa button, tombol
+-- layarnya diurus pemanggil.
 function Controls.bind(
 	name: string,
-	keyboard: Enum.KeyCode,
+	keyboard: Enum.KeyCode?,
 	gamepad: Enum.KeyCode,
-	button: TextButton,
+	button: TextButton?,
 	onChanged: (boolean) -> ()
 ): (boolean) -> ()
 	local context = Instance.new("InputContext")
@@ -96,6 +97,9 @@ function Controls.bind(
 	context.Parent = ReplicatedStorage
 
 	local function updateButton()
+		if not button then
+			return
+		end
 		button.Visible = context.Enabled
 			and (not button:GetAttribute("TouchOnly") or UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 	end

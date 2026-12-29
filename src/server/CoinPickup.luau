@@ -13,7 +13,7 @@ local CoinPickup = {}
 CoinPickup.__index = CoinPickup
 CoinPickup.TAG = COIN_TAG
 
--- multiplier: pengali hadiah per pemain (gamepass 2x Koin). Tanpa itu selalu 1.
+-- multiplier: pengali hadiah per pemain (gamepass 2x Koin dan pet). Tanpa itu selalu 1.
 -- onCollected: dipanggil setiap pickup yang sah (skor ronde Hari 7).
 function CoinPickup.new(playerData, multiplier: ((Player) -> number)?, onCollected: ((Player) -> ())?)
 	local self = setmetatable({}, CoinPickup)

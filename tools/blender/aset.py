@@ -1,6 +1,6 @@
-"""Aset low-poly untuk demo pertarungan, toko, dan boss: pedang, boneka latihan, arena, item toko, kios, dan boss.
+"""Aset low-poly untuk demo: pedang, boneka latihan, arena, item toko, kios, boss, telur, dan pet.
 
-Pakai: blender -b --factory-startup -P tools/blender/aset.py -- <folder hasil> [render <pedang|boneka|arena|toko|boss>]
+Pakai: blender -b --factory-startup -P tools/blender/aset.py -- <folder hasil> [render <pedang|boneka|arena|toko|boss|pet>]
 Tanpa "render": tulis aset.glb ke folder hasil dan data mesh yang dibaca game ke src/assets.
 
 Koordinat ditulis dalam sumbu Roblox (stud, Y atas, depan = -Z). Titik nol setiap aset sama dengan
@@ -29,6 +29,8 @@ BATU, BATU_TUA = (0.60, 0.60, 0.62), (0.36, 0.36, 0.40)
 EMAS_TERANG, BIRU, BIRU_TUA = (0.98, 0.82, 0.38), (0.22, 0.52, 0.80), (0.13, 0.30, 0.52)
 PERUNGGU, PERUNGGU_TUA, KARAT = (0.62, 0.42, 0.22), (0.38, 0.25, 0.15), (0.30, 0.52, 0.47)
 TEBING, TEBING_TUA = (0.40, 0.41, 0.47), (0.25, 0.26, 0.31)
+DAUN, DAUN_TUA, KRIM = (0.45, 0.72, 0.34), (0.25, 0.48, 0.26), (0.95, 0.90, 0.76)
+UNGU, UNGU_TUA, KARANG = (0.52, 0.42, 0.72), (0.31, 0.24, 0.47), (0.88, 0.47, 0.38)
 
 
 class Bentuk:
@@ -416,6 +418,148 @@ def tiang_lonceng():
     return b
 
 
+def lempeng(b, tepi, tebal, warna, posisi=Matrix()):
+    """Lembaran datar setebal `tebal`; tepi = [(x, y)] berurutan."""
+    n = len(tepi)
+    titik = [(x, y, z) for z in (-tebal / 2, tebal / 2) for x, y in tepi]
+    muka = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
+    muka += [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)]
+    b.tambah(titik, muka, warna, posisi)
+
+
+def mata(b, x, y, z, r=0.13, putih=None):
+    """Sepasang mata gelap dengan titik kilau, menghadap -Z."""
+    for s in (1, -1):
+        depan = letak((s * x, y, z), (-90, 0, 0))
+        if putih:
+            b.cincin([(0, putih, putih), (0.05, putih, putih)], PUTIH, depan, 10)
+        b.cincin([(0, r, r), (0.1, r * 0.8, r * 0.8)], GELAP, depan, 8)
+        b.balok((r * 0.5, r * 0.5, 0.04), (s * x - r * 0.3, y + r * 0.35, z - 0.12), PUTIH, serong=0.01)
+
+
+def cangkang(atas):
+    """Separuh telur. Tepi retaknya zigzag dan sama di kedua separuh, jadi keduanya rapat saat utuh."""
+    b, sisi = Bentuk(), 14
+    retak = [(1.3 + (0.17 if i % 2 else -0.17), 1.02) for i in range(sisi)]
+    irisan = [(2.62, 0), (2.38, 0.42), (1.9, 0.8)] if atas else [(0, 0.4), (0.3, 0.8), (0.75, 1.02)]
+    titik = [(r * cos(tau * i / sisi), y, r * sin(tau * i / sisi)) for y, r in irisan for i in range(sisi)]
+    titik += [(r * cos(tau * i / sisi), y, r * sin(tau * i / sisi)) for i, (y, r) in enumerate(retak)]
+    muka, warna = [tuple(range(3 * sisi, 4 * sisi))], [KRIM]
+    for k in range(3):
+        for i in range(sisi):
+            j = (i + 1) % sisi
+            a = [k * sisi + i, k * sisi + j, (k + 1) * sisi + j, (k + 1) * sisi + i]
+            if irisan[k][1] == 0:
+                a = [sisi * k, a[2], a[3]]  # puncak: semua titiknya berimpit
+            muka.append(a)
+            bercak = (i * 5 + k * 3 + (2 if atas else 0)) % 7
+            warna.append(DAUN if bercak == 0 else DAUN_TUA if bercak == 3 and k == 1 else KRIM)
+    if not atas:
+        muka.append(tuple(range(sisi)))
+        warna.append(KRIM)
+    b.tambah(titik, muka, warna)
+    return b
+
+
+def sarang():
+    """Lingkar batu berisi jerami. Dasar telur di y = 1.5, tempat PetDisplay menaruhnya."""
+    b, acak = Bentuk(), random.Random(11)
+    b.cincin([(0, 2.1, 2.1), (0.5, 1.9, 1.9), (1.2, 1.55, 1.55)], TEBING_TUA, sisi=12)
+    for i in range(11):
+        a = tau * i / 11
+        b.balok((1.15, 0.75, 0.8), (2.0 * cos(a), 0.36, 2.0 * sin(a)), BATU if i % 3 else TEBING,
+                (0, 90 - 360 * i / 11 + acak.uniform(-8, 8), acak.uniform(-6, 6)), 0.14)
+    for i in range(26):
+        a = tau * i / 26 + acak.uniform(-0.08, 0.08)
+        r = 1.35 + 0.16 * (i % 3)
+        b.balok((1.5, 0.15, 0.17), (r * cos(a), 1.22 + 0.14 * (i % 3), r * sin(a)), JERAMI if i % 2 else TALI,
+                (0, 90 - 360 * a / tau + acak.uniform(-14, 14), acak.uniform(-9, 9)), 0.03)
+    return b
+
+
+def kepiting():
+    """Kepiting batu. Titik nol semua pet = lantai di bawah badannya."""
+    b = Bentuk()
+    b.cincin([(0.3, 0.6, 0.5), (0.5, 0.98, 0.78), (0.85, 1.0, 0.8), (1.15, 0.72, 0.58), (1.28, 0.3, 0.26)],
+             [BATU, BATU, BATU, TEBING, BATU, BATU, TEBING, BATU, BATU] * 4 + [TEBING_TUA, BATU], sisi=9)
+    for x, z, h, putar in ((-0.28, 0.12, 0.62, 14), (0.18, 0.3, 0.46, -10), (0.36, -0.08, 0.34, -22)):  # kristal
+        b.cincin([(0, 0.13, 0.13), (h * 0.6, 0.15, 0.15), (h, 0, 0)], BIRU, letak((x, 1.1, z), (0, 0, putar)), 5)
+    for s in (1, -1):
+        for z in (-0.1, 0.32):
+            b.balok((0.55, 0.16, 0.18), (s * 1.0, 0.42, z), KARANG, (0, 0, s * 24), 0.04)
+            b.balok((0.15, 0.42, 0.16), (s * 1.22, 0.2, z), KARANG, (0, 0, s * 10), 0.04)
+        b.balok((0.24, 0.24, 0.62), (s * 0.86, 0.6, -0.72), KARANG, (0, s * 16, 0), 0.06)
+        b.balok((0.5, 0.46, 0.36), (s * 0.82, 0.68, -1.08), KARANG, serong=0.12)
+        b.balok((0.16, 0.2, 0.36), (s * 0.98, 0.78, -1.36), KARANG, serong=0.05)
+        b.balok((0.14, 0.16, 0.3), (s * 0.68, 0.62, -1.33), KARANG, serong=0.05)
+        b.balok((0.13, 0.42, 0.13), (s * 0.28, 1.28, -0.5), KARANG, serong=0.03)
+        b.cincin([(-0.18, 0.1, 0.1), (0, 0.2, 0.2), (0.18, 0.1, 0.1)], PUTIH, letak((s * 0.28, 1.58, -0.5)), 8)
+    mata(b, 0.28, 1.58, -0.69, 0.1)
+    return b
+
+
+def tunas():
+    """Umbi berkaki dengan sepasang daun."""
+    b = Bentuk()
+    b.cincin([(0.16, 0.42, 0.4), (0.36, 0.78, 0.72), (0.8, 0.88, 0.8), (1.2, 0.66, 0.6), (1.45, 0.28, 0.26)],
+             [KRIM] * 20 + [DAUN] * 20 + [KRIM, DAUN], sisi=10)
+    for s in (1, -1):
+        b.balok((0.36, 0.26, 0.5), (s * 0.34, 0.13, -0.1), DAUN_TUA, serong=0.07)
+        b.balok((0.2, 0.34, 0.2), (s * 0.86, 0.72, -0.12), DAUN, (0, 0, s * 28), 0.06)
+        b.balok((0.2, 0.09, 0.05), (s * 0.5, 0.64, -0.66), KARANG, (0, s * -28, 0), 0.02)
+        daun = [(0, 0), (0.3, 0.22), (0.4, 0.62), (0.24, 1.02), (0, 1.3), (-0.24, 1.02), (-0.4, 0.62), (-0.3, 0.22)]
+        miring = letak((s * 0.06, 1.62, 0), (0, 0, s * -48))
+        lempeng(b, daun, 0.1, DAUN, miring)
+        lempeng(b, [(-0.03, 0.05), (0.03, 0.05), (0.02, 1.1), (-0.02, 1.1)], 0.15, DAUN_TUA, miring)
+    b.cincin([(1.35, 0.1, 0.1), (1.72, 0.07, 0.07)], DAUN_TUA, sisi=6)
+    mata(b, 0.3, 0.86, -0.72, 0.13)
+    b.balok((0.2, 0.05, 0.05), (0, 0.62, -0.79), GELAP, serong=0.01)
+    return b
+
+
+def ngengat():
+    """Ngengat dengan perut lentera. Melayang; tingginya diatur Hover di Config."""
+    b = Bentuk()
+    badan = letak((0, 1.0, 0), (24, 0, 0))
+    b.cincin([(-0.95, 0.16, 0.16), (-0.82, 0.36, 0.36), (-0.3, 0.42, 0.42), (-0.12, 0.26, 0.26)], EMAS_TERANG, badan, 8)
+    for i in range(4):  # rangka lentera
+        a = tau * i / 4 + pi / 4
+        b.cincin([(-0.86, 0.05, 0.05), (-0.16, 0.05, 0.05)], UNGU_TUA, badan @ letak((0.4 * cos(a), 0, 0.4 * sin(a))), 5)
+    gelang(b, -0.86, 0.34, 0.34, 0.07, UNGU_TUA, badan, 8)
+    b.cincin([(-0.18, 0.3, 0.3), (0.1, 0.44, 0.42), (0.4, 0.4, 0.38), (0.6, 0.2, 0.2)], KRIM, badan, 9)
+    b.cincin([(0.0, 0.24, 0.24), (0.2, 0.46, 0.44), (0.55, 0.46, 0.44), (0.78, 0.2, 0.2)], UNGU, letak((0, 1.42, -0.24)), 9)
+    mata(b, 0.2, 1.8, -0.64, 0.14)
+    for s in (1, -1):
+        b.balok((0.05, 0.5, 0.05), (s * 0.2, 2.36, -0.34), UNGU_TUA, (-16, 0, s * -20), 0.01)
+        b.cincin([(-0.09, 0, 0), (0, 0.09, 0.09), (0.09, 0, 0)], EMAS_TERANG, letak((s * 0.29, 2.62, -0.42)), 6)
+        sayap = letak((s * 0.3, 1.3, 0.12), (0, s * -16, 0))
+        atas = [(0, 0), (0.5, 0.75), (1.25, 1.1), (1.75, 0.85), (1.6, 0.2), (0.9, -0.12)]
+        bawah = [(0, -0.05), (0.95, -0.2), (1.25, -0.6), (0.95, -1.05), (0.4, -0.75)]
+        for tepi, warna in ((atas, UNGU), (bawah, UNGU_TUA)):
+            lempeng(b, [(s * x, y) for x, y in tepi], 0.08, warna, sayap)
+        for x, y, r in ((1.2, 0.6, 0.24), (0.85, -0.58, 0.16)):  # bintik di kedua sisi sayap
+            b.cincin([(-0.07, r, r), (0.07, r, r)], EMAS_TERANG, sayap @ letak((s * x, y, 0), (90, 0, 0)), 8)
+    return b
+
+
+def burung_lonceng():
+    """Burung hantu berbadan lonceng, sewarna dengan boss penjaga lonceng."""
+    b = Bentuk()
+    b.cincin([(0.3, 0.98, 0.9), (0.42, 1.02, 0.94), (0.62, 0.86, 0.78), (1.2, 0.74, 0.68), (1.75, 0.72, 0.66),
+              (2.1, 0.5, 0.46), (2.25, 0.18, 0.18)], PERUNGGU, sisi=12)
+    gelang(b, 0.5, 0.93, 0.85, 0.08, EMAS, sisi=12)
+    gelang(b, 1.12, 0.74, 0.68, 0.06, EMAS_TERANG, sisi=12)
+    b.cincin([(0.02, 0, 0), (0.14, 0.17, 0.17), (0.34, 0.08, 0.08)], GELAP, sisi=8)  # anak lonceng
+    for s in (1, -1):
+        b.cincin([(0, 0, 0), (0.1, 0.13, 0.13), (0.5, 0, 0)], EMAS, letak((s * 0.4, 2.02, -0.1), (0, 0, s * -28)), 5)
+        for i in range(3):  # bulu sayap
+            b.balok((0.14, 0.95 - 0.16 * i, 0.4), (s * (0.84 + 0.05 * i), 1.18 - 0.08 * i, -0.12 + 0.26 * i),
+                    PERUNGGU_TUA if i % 2 == 0 else KARAT, (0, 0, s * 13), 0.05)
+    mata(b, 0.27, 1.66, -0.62, 0.15, 0.27)
+    b.cincin([(0, 0.12, 0.1), (0.24, 0, 0)], EMAS_TERANG, letak((0, 1.46, -0.7), (-125, 0, 0)), 4)
+    return b
+
+
 ASET = {
     "Sword": pedang,
     "DummyBody": lambda: badan(KARUNG, TALI, False),
@@ -438,6 +582,13 @@ ASET = {
     "BossLeg": kaki_boss,
     "BossFloor": lantai_boss,
     "BossPillar": tiang_lonceng,
+    "EggTop": lambda: cangkang(True),
+    "EggBottom": lambda: cangkang(False),
+    "EggNest": sarang,
+    "PebbleCrab": kepiting,
+    "Sprout": tunas,
+    "LanternMoth": ngengat,
+    "BellOwl": burung_lonceng,
 }
 
 
@@ -551,6 +702,13 @@ def render(nama):
         for x in (-10, 10):
             taruh("BossPillar", letak((x, 0, 9)))
         kamera((6, 7.5, -25), (0, 5, 0), 40)
+    elif nama == "pet":
+        taruh("EggNest", letak((-7.2, 0, 0)))
+        taruh("EggBottom", letak((-7.2, 1.5, 0)))
+        taruh("EggTop", letak((-7.2, 1.5, 0)))
+        for i, (pet, y) in enumerate((("PebbleCrab", 0), ("Sprout", 0), ("LanternMoth", 0.6), ("BellOwl", 0.3))):
+            taruh(pet, letak((-3.2 + 3.5 * i, y, 0), (0, 18, 0)))
+        kamera((0, 4.4, -23), (0, 1.7, 0), 42)
     else:
         taruh("ArenaFloor", letak())
         for i in range(20):
